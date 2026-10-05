@@ -35,4 +35,10 @@ interface PlatformServices {
 
     /** Programme un rappel de fermeture à l'heure donnée (null = annuler). */
     fun scheduleCloseReminder(atMs: Long?)
+
+    /**
+     * Jeton d'un lien « mot de passe oublié » par lequel l'appli a été ouverte, consommé une seule
+     * fois. Web : fragment `#reset=<jeton>` de l'URL envoyée par e-mail. Android : pas de lien (null).
+     */
+    fun consumeResetToken(): String? = null
 }

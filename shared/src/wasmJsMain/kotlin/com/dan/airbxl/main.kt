@@ -19,6 +19,9 @@ private fun lsSet(key: String, value: String) { js("window.localStorage.setItem(
 private fun notificationPermission(): String =
     js("('Notification' in window) ? Notification.permission : 'unsupported'")
 private fun requestPermission() { js("if ('Notification' in window) { Notification.requestPermission(); }") }
+/** Lit puis efface `#reset=…` de l'URL, pour qu'un rechargement ne réutilise pas un lien déjà consommé. */
+private fun takeResetFragment(): String =
+    js("(function(){ var h = window.location.hash; if (h.indexOf('#reset=') !== 0) return ''; history.replaceState(null, '', window.location.pathname); return h.substring(7); })()")
 private fun hideLoading() { js("{ var e = document.getElementById('loading'); if (e) e.remove(); }") }
 private fun showNotification(title: String, body: String) {
     js("new Notification(title, { body: body, tag: 'airbxl' })")
@@ -50,6 +53,8 @@ object WebPlatform : PlatformServices {
 
     // Pas de tâche de fond sur le web : la boucle de l'AppController (10 min) fait le travail.
     override fun scheduleBackgroundChecks(enabled: Boolean) = Unit
+
+    override fun consumeResetToken(): String? = takeResetFragment().ifBlank { null }
 
     override fun scheduleCloseReminder(atMs: Long?) {
         reminder?.cancel()

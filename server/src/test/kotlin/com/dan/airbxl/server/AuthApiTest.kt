@@ -13,6 +13,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -65,6 +66,7 @@ class AuthApiTest(
     fun `inscription refusée - adresse déjà prise (casse ignorée), e-mail invalide, mot de passe trop court`() {
         register().andExpect(status().isCreated)
         register(email = "DAN@Example.be").andExpect(status().isConflict)
+            .andExpect(jsonPath("$.detail").value("Un compte existe déjà avec cette adresse")) // affiché par l'appli
         register(email = "pas-un-email").andExpect(status().isBadRequest)
         register(email = "autre@example.be", password = "court").andExpect(status().isBadRequest)
     }

@@ -10,6 +10,10 @@ spring:
     maximum-pool-size: 3       # Neon gratuit + petite instance
     connection-timeout: 10000  # ms (Neon se réveille en < 1 s)
   mail.properties.mail.smtp.starttls.enable: true
+  # Erreurs au format Problem Details (RFC 9457) : {"status":409,"detail":"Un compte existe déjà…"}.
+  # Les messages des ResponseStatusException sont rédigés pour l'utilisateur, en français :
+  # l'appli affiche « detail » tel quel.
+  mvc.problemdetails.enabled: true
 
 airbxl:
   cron-secret: ${AIRBXL_CRON_SECRET:}
@@ -22,4 +26,5 @@ management:
 
 server:
   port: ${PORT:8080}
+
   shutdown: graceful

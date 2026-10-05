@@ -1,0 +1,188 @@
+package com.dan.airbxl.data
+
+import com.dan.airbxl.logic.KeyValueStore
+import com.dan.airbxl.logic.Settings
+import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * Client du compte AirBXL : connexion à NOTRE serveur (Spring Boot, voir server/) et
+ * synchronisation des réglages entre les appareils de l'utilisateur.
+ *
+ * Partagé tel quel par l'appli Android et le site web : une seule implémentation des règles
+ * de session, testée une fois (core/src/jvmTest).
+ *
+ * Le compte est facultatif : sans connexion, l'appli fonctionne seule avec ses réglages locaux.
+ */
+
+/** API de production (Render, Francfort). Pas de secret ici : l'adresse est publique. */
+const val API_BASE_URL = "https://airbxl-api.onrender.com"
+
+/** Erreur renvoyée par l'API, avec un message prêt à afficher (rédigé en français côté serveur). */
+class ApiException(val status: Int, message: String) : Exception(message)
+
+/** La session a expiré ou a été révoquée : l'utilisateur doit se reconnecter. */
+class NotLoggedInException : Exception("Session expirée, reconnectez-vous.")
+
+@Serializable
+internal data class TokenPair(val accessToken: String, val refreshToken: String, val expiresIn: Long = 0)
+
+/**
+ * Ce qu'on garde sur l'appareil entre deux lancements.
+ *
+ * Seul le jeton de **rafraîchissement** est stocké (30 jours, à usage unique) : le jeton d'accès
+ * (15 min) reste en mémoire et se renouvelle à la demande. Le mot de passe n'est jamais stocké.
+ */
+@Serializable
+internal data class StoredSession(val email: String, val refreshToken: String)
+
+class AccountApi(
+    private val store: KeyValueStore,
+    private val client: HttpClient = HttpClient(),
+    private val baseUrl: String = API_BASE_URL,
+) {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private var session: StoredSession? = store.get(KEY)
+        ?.let { runCatching { json.decodeFromString<StoredSession>(it) }.getOrNull() }
+    private var accessToken: String? = null
+
+    /** Adresse du compte connecté, ou null. */
+    val email: String? get() = session?.email
+
+    suspend fun register(email: String, password: String) = authenticate("/auth/register", email, password)
+
+    suspend fun login(email: String, password: String) = authenticate("/auth/login", email, password)
+
+    /** Révoque la session côté serveur (best effort : même hors ligne, on oublie la session locale). */
+    suspend fun logout() {
+        session?.let { s -> runCatching { post("/auth/logout", """{"refreshToken":${quote(s.refreshToken)}}""") } }
+        clear()
+    }
+
+    /** Le serveur répond pareil que l'adresse ait un compte ou non (pas d'énumération des comptes). */
+    suspend fun requestPasswordReset(email: String) {
+        post("/auth/password-reset/request", """{"email":${quote(email.trim())}}""").orThrow()
+    }
+
+    /** [token] vient du lien reçu par e-mail (`…/#reset=<token>`). Ferme toutes les sessions existantes. */
+    suspend fun confirmPasswordReset(token: String, newPassword: String) {
+        post("/auth/password-reset/confirm", """{"token":${quote(token)},"newPassword":${quote(newPassword)}}""").orThrow()
+    }
+
+    suspend fun fetchSettings(): Settings =
+        json.decodeFromString(authorized { client.get("$baseUrl/api/me/settings") { bearer(it) } }.bodyAsText())
+
+    suspend fun pushSettings(settings: Settings) {
+        authorized {
+            client.put("$baseUrl/api/me/settings") {
+                bearer(it); jsonBody(json.encodeToString(Settings.serializer(), settings))
+            }
+        }
+    }
+
+    /** Droit à l'effacement : supprime le compte et toutes ses données sur le serveur. */
+    suspend fun deleteAccount() {
+        authorized { client.delete("$baseUrl/api/me") { bearer(it) } }
+        clear()
+    }
+
+    // ---------- Mécanique de session ----------
+
+    private suspend fun authenticate(path: String, email: String, password: String) {
+        val res = post(path, """{"email":${quote(email.trim())},"password":${quote(password)}}""").orThrow()
+        val tokens = json.decodeFromString<TokenPair>(res.bodyAsText())
+        save(StoredSession(email.trim(), tokens.refreshToken), tokens.accessToken)
+    }
+
+    /**
+     * Exécute une requête authentifiée. Jeton d'accès absent ou refusé (401, typiquement expiré
+     * au bout de 15 min) → UN rafraîchissement puis UNE nouvelle tentative ; jamais de boucle.
+     * Si le rafraîchissement échoue (jeton expiré, révoqué ou réutilisé), la session locale est
+     * effacée et l'appelant reçoit [NotLoggedInException] : l'UI repropose la connexion.
+     */
+    private suspend fun authorized(request: suspend (accessToken: String) -> HttpResponse): HttpResponse {
+        val first = accessToken?.let { request(it) }
+        if (first != null && first.status != HttpStatusCode.Unauthorized) return first.orThrow()
+        refresh()
+        val retry = request(accessToken!!)
+        if (retry.status == HttpStatusCode.Unauthorized) { clear(); throw NotLoggedInException() }
+        return retry.orThrow()
+    }
+
+    /**
+     * Le serveur fait tourner les jetons de rafraîchissement : chaque usage en rend un nouveau et
+     * invalide l'ancien. On enregistre donc le nouveau AVANT toute autre requête, sinon un plantage
+     * entre-temps nous laisserait avec un jeton déjà consommé.
+     */
+    private suspend fun refresh() {
+        val s = session ?: throw NotLoggedInException()
+        val res = post("/auth/refresh", """{"refreshToken":${quote(s.refreshToken)}}""")
+        if (res.status == HttpStatusCode.Unauthorized) { clear(); throw NotLoggedInException() }
+        val tokens = json.decodeFromString<TokenPair>(res.orThrow().bodyAsText())
+        save(s.copy(refreshToken = tokens.refreshToken), tokens.accessToken)
+    }
+
+    private fun save(s: StoredSession, access: String) {
+        session = s
+        accessToken = access
+        store.put(KEY, json.encodeToString(StoredSession.serializer(), s))
+    }
+
+    /** KeyValueStore n'a pas de suppression : une chaîne vide vaut « pas de session » (décodage en échec). */
+    private fun clear() {
+        session = null
+        accessToken = null
+        store.put(KEY, "")
+    }
+
+    private suspend fun post(path: String, body: String): HttpResponse =
+        client.post("$baseUrl$path") { jsonBody(body) }
+
+    /**
+     * Les erreurs du serveur suivent la RFC 9457 (Problem Details) : `detail` contient un message
+     * rédigé pour l'utilisateur. À défaut (panne, proxy), message générique selon le statut.
+     */
+    private suspend fun HttpResponse.orThrow(): HttpResponse {
+        if (status.isSuccess()) return this
+        val detail = runCatching {
+            json.parseToJsonElement(bodyAsText()).jsonObject["detail"]?.jsonPrimitive?.content
+        }.getOrNull()
+        throw ApiException(status.value, detail ?: when (status.value) {
+            401 -> "Identifiants invalides"
+            429 -> "Trop d'essais, réessayez plus tard"
+            in 500..599 -> "Le serveur est indisponible, réessayez dans une minute"
+            else -> "Erreur ${status.value}"
+        })
+    }
+
+    private fun HttpRequestBuilder.bearer(token: String) = header("Authorization", "Bearer $token")
+
+    private fun HttpRequestBuilder.jsonBody(body: String) {
+        contentType(ContentType.Application.Json)
+        setBody(body)
+    }
+
+    /** Échappement JSON d'une chaîne (mots de passe avec guillemets, antislash…). */
+    private fun quote(s: String): String = Json.encodeToString(kotlinx.serialization.serializer<String>(), s)
+
+    private companion object {
+        const val KEY = "account_session"
+    }
+}

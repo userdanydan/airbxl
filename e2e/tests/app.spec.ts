@@ -36,11 +36,23 @@ async function openApp(page: Page, { failHost }: { failHost?: string } = {}) {
 /**
  * Compose dessine dans un <canvas> et expose en plus un arbre d'accessibilité (DOM caché dessous).
  * On attend le nœud du bouton (= bouton réellement composé), puis on clique à sa position sur le canvas.
+ * Clic « humain » (bouton maintenu 80 ms) : un clic instantané juste après la saisie dans un champ est
+ * absorbé par Compose Web (perte de focus du champ) ; un vrai utilisateur ne rencontre pas ce cas.
  */
 async function tap(target: Locator) {
   await expect(target).toBeVisible();
   const box = (await target.boundingBox())!;
-  await target.page().mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await target.page().mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay: 80 });
+}
+
+/**
+ * Valide le formulaire de connexion. Mesuré : sous charge, un clic sur le bouton juste après la saisie
+ * est parfois absorbé par la perte de focus du champ (≈ 1 fois sur 4 avec 4 navigateurs en parallèle).
+ * On fait comme un utilisateur qui clique d'abord à côté : 100 % fiable.
+ */
+async function submitLogin(page: Page) {
+  await tap(page.getByText('Compte', { exact: true }));
+  await tap(page.getByRole('button', { name: 'Se connecter' }));
 }
 
 const alertState = (page: Page) =>
@@ -70,5 +82,48 @@ test('une panne météo ne fait pas planter l\'appli', async ({ page }) => {
 
   await expect(page.getByText(/Impossible de récupérer les données/)).toBeVisible();
   expect(await alertState(page)).toBeNull(); // rien calculé ni persisté
+  expect(errors).toEqual([]);
+});
+
+test('connexion au compte depuis les réglages', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // API AirBXL simulée : un compte, des réglages à 18 °C côté serveur.
+  await page.route('https://airbxl-api.onrender.com/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-allow-methods': 'GET, PUT, POST, DELETE' };
+    // Requête préalable CORS (le front et l'API ont des origines différentes), comme le fait Spring en prod.
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const json = (body: unknown, status = 200) =>
+      route.fulfill({ status, body: JSON.stringify(body), contentType: 'application/json', headers: cors });
+    if (path === '/auth/login') {
+      const { password } = route.request().postDataJSON();
+      return password === 'bon-mot-de-passe'
+        ? json({ accessToken: 'a', refreshToken: 'r', expiresIn: 900 })
+        : json({ status: 401, detail: 'Identifiants invalides' }, 401);
+    }
+    if (path === '/api/me/settings') return json({ targetTemperature: 18.0 });
+    return json({}, 404);
+  });
+  await openApp(page);
+
+  await tap(page.getByRole('button', { name: 'Réglages' }));
+  // Compose Web expose les champs comme « textbox » sans nom (libellé non relié) : on les prend dans l'ordre.
+  const [emailField, passwordField] = [page.getByRole('textbox').nth(0), page.getByRole('textbox').nth(1)];
+  await tap(emailField);
+  await page.keyboard.type('dan@example.be');
+  await tap(passwordField);
+  await page.keyboard.type('mauvais-mot-de-passe');
+  await submitLogin(page);
+  await expect(page.getByText('Identifiants invalides')).toBeVisible();
+
+  await tap(passwordField);
+  for (let i = 0; i < 'mauvais-mot-de-passe'.length; i++) await page.keyboard.press('Backspace');
+  await page.keyboard.type('bon-mot-de-passe');
+  await submitLogin(page);
+
+  await expect(page.getByText('Connecté : dan@example.be')).toBeVisible();
+  // Réglages du compte appliqués et persistés localement.
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('airbxl.settings') ?? '{}').targetTemperature)).toBe(18);
   expect(errors).toEqual([]);
 });

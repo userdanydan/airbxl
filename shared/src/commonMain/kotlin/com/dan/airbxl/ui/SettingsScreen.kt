@@ -26,6 +26,8 @@ import kotlin.math.roundToInt
 fun SettingsScreen(c: AppController) {
     val s = c.settings
 
+    AccountSection(c)
+
     SectionCard("Alertes") {
         if (!c.notificationsAllowed) {
             Text("Les notifications ne sont pas autorisées.")

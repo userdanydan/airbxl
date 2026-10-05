@@ -3,7 +3,10 @@ package com.dan.airbxl
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.dan.airbxl.data.AccountApi
 import com.dan.airbxl.data.AirRepository
+import com.dan.airbxl.data.ApiException
+import com.dan.airbxl.data.NotLoggedInException
 import com.dan.airbxl.data.Snapshot
 import com.dan.airbxl.logic.Advice
 import com.dan.airbxl.logic.Advisor
@@ -17,6 +20,7 @@ import com.dan.airbxl.logic.Planner
 import com.dan.airbxl.logic.Settings
 import com.dan.airbxl.logic.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -88,6 +92,7 @@ class AppController(
     val platform: PlatformServices,
     private val scope: CoroutineScope,
     repository: AirRepository = AirRepository(),
+    private val account: AccountApi = AccountApi(platform.store),
 ) {
     private val checker = AirChecker(platform, repository)
     private val settingsRepo = checker.settingsRepository
@@ -109,6 +114,24 @@ class AppController(
     var lastMessages by mutableStateOf<List<AlertMessage>>(emptyList())
         private set
 
+    // ---------- Compte (facultatif) ----------
+
+    /** Adresse du compte connecté ; null = appli utilisée sans compte (réglages locaux seulement). */
+    var accountEmail by mutableStateOf(account.email)
+        private set
+    var accountBusy by mutableStateOf(false)
+        private set
+    /** Dernier message à montrer dans la carte « Compte » (succès ou erreur, déjà en français). */
+    var accountMessage by mutableStateOf<String?>(null)
+        private set
+    /** Jeton du lien « mot de passe oublié » (web : `#reset=…`) ; affiche le formulaire de nouveau mot de passe. */
+    var resetToken by mutableStateOf(platform.consumeResetToken())
+        private set
+
+    /** Envoi différé des réglages au serveur (voir [updateSettings]) ; exposé pour les tests. */
+    internal var settingsSync: Job? = null
+        private set
+
     val sensorIndoor: Indoor? get() = sensor.toIndoorOrNull()
 
     val indoor: Indoor
@@ -121,6 +144,8 @@ class AppController(
 
     fun start() {
         scope.launch { platform.sensors.collect { sensor = it } }
+        // Connecté : on récupère les réglages éventuellement modifiés sur un autre appareil.
+        if (account.email != null) accountAction { applyServerSettings(account.fetchSettings()); null }
         platform.scheduleBackgroundChecks(settings.openAlerts || settings.closeAlerts)
         scope.launch {
             while (true) {
@@ -151,11 +176,93 @@ class AppController(
         scope.launch { refresh() }
     }
 
+    /**
+     * Les réglages sont toujours enregistrés localement d'abord (l'appli marche hors ligne).
+     * Connecté, ils partent aussi au serveur, mais 1 s après la DERNIÈRE modification : glisser un
+     * curseur appelle cette fonction des dizaines de fois, on n'envoie que la valeur finale.
+     */
     fun updateSettings(transform: (Settings) -> Settings) {
         val new = transform(settings)
         settings = new
         settingsRepo.saveSettings(new)
         platform.scheduleBackgroundChecks(new.openAlerts || new.closeAlerts)
+        if (account.email != null) {
+            settingsSync?.cancel()
+            settingsSync = scope.launch {
+                delay(SETTINGS_SYNC_DELAY_MS)
+                try {
+                    account.pushSettings(new)
+                } catch (e: NotLoggedInException) {
+                    accountEmail = null
+                    accountMessage = e.message
+                } catch (_: Exception) {
+                    // Hors ligne ou serveur endormi : la valeur locale reste, elle repartira au prochain changement.
+                }
+            }
+        }
+    }
+
+    /** Nouveau compte : il adopte les réglages déjà faits sur cet appareil. */
+    fun register(email: String, password: String): Job = accountAction {
+        account.register(email, password)
+        account.pushSettings(settings)
+        "Compte créé. Vos réglages sont sauvegardés et suivront vos appareils."
+    }
+
+    /** Compte existant : ses réglages (serveur) remplacent ceux de l'appareil. */
+    fun login(email: String, password: String): Job = accountAction {
+        account.login(email, password)
+        applyServerSettings(account.fetchSettings())
+        "Connecté. Réglages synchronisés."
+    }
+
+    fun logout(): Job = accountAction {
+        account.logout()
+        "Déconnecté. L'appli continue avec les réglages de cet appareil."
+    }
+
+    fun deleteAccount(): Job = accountAction {
+        account.deleteAccount()
+        "Compte supprimé, ainsi que toutes ses données sur le serveur."
+    }
+
+    /** Réponse volontairement identique que l'adresse ait un compte ou non (comme le serveur). */
+    fun requestPasswordReset(email: String): Job = accountAction {
+        account.requestPasswordReset(email)
+        "Si un compte existe pour cette adresse, un e-mail vient de partir (valable 1 heure)."
+    }
+
+    fun confirmPasswordReset(newPassword: String): Job = accountAction {
+        account.confirmPasswordReset(requireNotNull(resetToken), newPassword)
+        resetToken = null
+        "Mot de passe changé. Connectez-vous avec le nouveau."
+    }
+
+    private fun applyServerSettings(s: Settings) {
+        settings = s
+        settingsRepo.saveSettings(s)
+        platform.scheduleBackgroundChecks(s.openAlerts || s.closeAlerts)
+    }
+
+    /**
+     * Cadre commun des actions de compte : indicateur d'activité, message de résultat, et
+     * traduction des erreurs en phrases pour l'utilisateur. Renvoie le Job (attendu par les tests).
+     */
+    private fun accountAction(block: suspend () -> String?): Job = scope.launch {
+        accountBusy = true
+        accountMessage = null
+        try {
+            accountMessage = block()
+        } catch (e: NotLoggedInException) {
+            accountMessage = e.message
+        } catch (e: ApiException) {
+            accountMessage = e.message
+        } catch (_: Exception) {
+            accountMessage = "Serveur injoignable. Vérifiez votre connexion et réessayez."
+        } finally {
+            accountEmail = account.email
+            accountBusy = false
+        }
     }
 
     fun requestNotifications() {
@@ -188,5 +295,10 @@ class AppController(
         platform.notify(
             AlertMessage("Test AirBXL", "Les notifications fonctionnent.", AlertMessage.Kind.OPEN)
         )
+    }
+
+    private companion object {
+        /** Délai après la dernière modification avant d'envoyer les réglages au serveur. */
+        const val SETTINGS_SYNC_DELAY_MS = 1_000L
     }
 }
