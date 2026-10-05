@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 // Mêmes réponses enregistrées que les tests d'intégration Kotlin.
@@ -33,6 +33,16 @@ async function openApp(page: Page, { failHost }: { failHost?: string } = {}) {
   return { calledHosts, errors };
 }
 
+/**
+ * Compose dessine dans un <canvas> et expose en plus un arbre d'accessibilité (DOM caché dessous).
+ * On attend le nœud du bouton (= bouton réellement composé), puis on clique à sa position sur le canvas.
+ */
+async function tap(target: Locator) {
+  await expect(target).toBeVisible();
+  const box = (await target.boundingBox())!;
+  await target.page().mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
 const alertState = (page: Page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem('airbxl.alert_state') ?? 'null'));
 
@@ -41,6 +51,7 @@ test('charge les 4 sources et calcule le conseil du moment', async ({ page }) =>
 
   // Le conseil est persisté après le premier rafraîchissement : chaîne complète Wasm → Ktor → logique → stockage.
   await expect.poll(() => alertState(page)).toMatchObject({ lastZone: 'RED' });
+  await expect(page.getByText('À éviter : gardez fermé')).toBeVisible();
   expect([...calledHosts].sort()).toEqual(['air-quality-api.open-meteo.com', 'api.open-meteo.com', 'geo.irceline.be']);
   expect(errors).toEqual([]);
 });
@@ -49,7 +60,7 @@ test('« J\'ouvre les fenêtres » enregistre l\'aération', async ({ page }) =>
   await openApp(page);
   await expect.poll(() => alertState(page)).toMatchObject({ lastZone: 'RED' });
 
-  await page.mouse.click(405, 416); // bouton de la carte « Maintenant » (layout déterministe avec les fixtures)
+  await tap(page.getByRole('button', { name: /J'ouvre les fenêtres/ }));
 
   await expect.poll(() => alertState(page)).toMatchObject({ windowsOpenSinceMs: FIXTURE_NOW.getTime() });
 });
@@ -57,7 +68,7 @@ test('« J\'ouvre les fenêtres » enregistre l\'aération', async ({ page }) =>
 test('une panne météo ne fait pas planter l\'appli', async ({ page }) => {
   const { errors } = await openApp(page, { failHost: 'api.open-meteo.com' });
 
-  await page.waitForTimeout(1_000);
-  expect(await alertState(page)).toBeNull(); // rien calculé, mais l'UI tourne (message d'erreur affiché)
+  await expect(page.getByText(/Impossible de récupérer les données/)).toBeVisible();
+  expect(await alertState(page)).toBeNull(); // rien calculé ni persisté
   expect(errors).toEqual([]);
 });

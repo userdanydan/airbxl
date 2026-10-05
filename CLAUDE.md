@@ -22,7 +22,7 @@ Conseille quand ouvrir/fermer les fenêtres à Anderlecht. Fonctionnement et alg
 - Toute règle métier modifiée/ajoutée dans `logic/` → un test unitaire qui la décrit (nom de test = la règle, en français).
 - Bug corrigé → test de non-régression au niveau le plus bas qui le reproduit.
 - Intégration : seulement pour un nouvel appel réseau, un nouveau format de réponse ou un nouveau chemin dans `AppController`. Pas de vrai réseau dans les tests.
-- E2E : seulement pour un nouveau parcours utilisateur majeur. L'UI est rendue dans un `<canvas>` : on vérifie via `localStorage` (`airbxl.*`), les requêtes et les erreurs JS, pas le texte.
+- E2E : seulement pour un nouveau parcours utilisateur majeur. L'UI est un `<canvas>` mais Compose expose un arbre d'accessibilité : asserter avec `getByText`/`getByRole`, cliquer avec le helper `tap()` (le canvas intercepte les clics DOM). Pas de coordonnées en dur, pas de `waitForTimeout`. Signal « données chargées » : `localStorage` `airbxl.alert_state` (écrit avant l'affichage — ne suffit pas à garantir que l'UI est prête).
 - Ne pas tester : getters/data classes triviales, Composables purement visuels, code plateforme (`WebPlatform`, `Workers.kt`).
 
 ### Fixtures
