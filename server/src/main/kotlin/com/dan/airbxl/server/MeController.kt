@@ -27,12 +27,12 @@ data class UnsubscribeRequest(val endpoint: String)
 
 data class WindowsOpenedRequest(val minutes: Int? = null)
 
-/** Données de l'utilisateur connecté (uid = sujet du jeton Firebase). */
+/** Données de l'utilisateur connecté (uid = sujet du jeton d'accès). */
 @RestController
 @RequestMapping("/api/me")
 class MeController(private val store: UserStore, private val clock: Clock) {
 
-    private fun Jwt.uid(): String = requireNotNull(subject) { "jeton sans sujet" }.also(store::ensureUser)
+    private fun Jwt.uid(): String = requireNotNull(subject) { "jeton sans sujet" }
 
     @GetMapping("/settings")
     fun settings(@AuthenticationPrincipal jwt: Jwt): Settings = store.settings(jwt.uid()) ?: Settings()

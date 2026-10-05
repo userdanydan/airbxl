@@ -8,11 +8,12 @@ Conseille quand ouvrir/fermer les fenêtres à Anderlecht. Fonctionnement et alg
 | `core/` | **Règles métier** (`logic/` : Advisor, Planner, AlertEngine, Settings) + accès API (`data/Api.kt` : IRCELINE, Open-Meteo → `Snapshot`) + `Time.kt`. Aucune UI. | JVM, Android, Wasm |
 | `shared/` | Appli Compose : `AppController.kt` (orchestration, alertes, persistance locale), `ui/` (écrans, pas de logique métier), `wasmJsMain/` (plateforme web) | Android, Wasm |
 | `androidApp/` | Plateforme Android (capteurs, WorkManager, notifications) | Android |
-| `server/` | API Spring Boot 4 (Kotlin) : `/api/me/*` (réglages, abonnements push, fenêtres, suppression de compte ; JWT Firebase), `/jobs/tick` (cron, en-tête `X-Cron-Secret`), Postgres + Flyway (`src/main/resources/db/migration`) | JVM 21 |
+| `server/` | API Spring Boot 4 (Kotlin) : `/auth/*` (comptes maison : inscription, connexion, refresh, mot de passe oublié), `/api/me/*` (réglages, abonnements push, fenêtres, suppression de compte), `/jobs/tick` (cron, en-tête `X-Cron-Secret`), Postgres + Flyway (`src/main/resources/db/migration`) | JVM 21 |
 
 - Une règle métier se code **une seule fois dans `core/`** : l'appli et le serveur (`TickService`) l'appellent. Ne jamais la dupliquer côté serveur.
 - Le serveur stocke `Settings`/`AlertState` en JSON (kotlinx, mêmes types que l'appli). Changement de schéma → nouvelle migration `V<n>__*.sql`, jamais modifier une migration existante.
-- Notifications : interface `Notifier` (pour l'instant `LoggingNotifier` ; Web Push/FCM à venir).
+- Comptes : **pas de Firebase ni de fournisseur d'identité externe**. Mots de passe BCrypt (`PasswordEncoder` délégant), jetons d'accès JWT HS256 émis par `TokenService` (15 min), refresh opaques stockés hashés (30 j, rotation + révocation de famille), lien de réinitialisation à usage unique (1 h). Ne jamais révéler si un e-mail a un compte. E-mails via `Mailer` (SMTP si `spring.mail.host`, sinon journalisés).
+- Notifications : interface `Notifier` (pour l'instant `LoggingNotifier` ; Web Push à venir). Android : alertes locales WorkManager, pas de FCM.
 - Code et commentaires en français.
 
 ## Tests — pyramide
@@ -29,7 +30,7 @@ Conseille quand ouvrir/fermer les fenêtres à Anderlecht. Fonctionnement et alg
 - Toute règle métier modifiée/ajoutée dans `core/logic/` → test unitaire qui la décrit (nom = la règle, en français).
 - Bug corrigé → test de non-régression au niveau le plus bas qui le reproduit.
 - Intégration : seulement pour un nouvel appel réseau, un nouvel endpoint, une nouvelle requête SQL ou un nouveau chemin dans `AppController`/`TickService`. Pas de vrai réseau dans les tests.
-- Serveur : temps contrôlé par `MutableClock` (avancer l'horloge, jamais attendre) ; notifications vérifiées via `RecordingNotifier` ; auth simulée avec `jwt().jwt { it.subject("uid") }`.
+- Serveur : temps contrôlé par `MutableClock` (avancer l'horloge, jamais attendre) ; notifications/e-mails vérifiés via `RecordingNotifier`/`RecordingMailer`. Tests d'auth (`AuthApiTest`) : vrais jetons et vrai vérificateur. Autres tests : compte créé par `jdbc.createUser(uid)` et auth simulée avec `jwt().jwt { it.subject(uid) }`.
 - E2E : seulement pour un nouveau parcours utilisateur majeur. L'UI est un `<canvas>` mais Compose expose un arbre d'accessibilité : asserter avec `getByText`/`getByRole`, cliquer avec le helper `tap()` (le canvas intercepte les clics DOM). Pas de coordonnées en dur, pas de `waitForTimeout`. Signal « données chargées » : `localStorage` `airbxl.alert_state` (écrit avant l'affichage — ne suffit pas à garantir que l'UI est prête).
 - Ne pas tester : getters/data classes triviales, Composables purement visuels, code plateforme (`WebPlatform`, `Workers.kt`).
 
@@ -48,4 +49,4 @@ cd e2e && npm ci && npx playwright install chromium && npx playwright test
 ## Lancer
 - Web : `./gradlew :shared:wasmJsBrowserDevelopmentRun` → http://localhost:8080
 - Android : `./gradlew :androidApp:installDebug`
-- Serveur : Postgres local puis `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/airbxl SPRING_DATASOURCE_USERNAME=… SPRING_DATASOURCE_PASSWORD=… AIRBXL_CRON_SECRET=… ./gradlew :server:bootRun`. Variables de prod : voir `server/src/main/resources/application.yaml`. Image : `./gradlew :server:bootJar && docker build -f server/Dockerfile .`
+- Serveur : Postgres local puis `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/airbxl SPRING_DATASOURCE_USERNAME=… SPRING_DATASOURCE_PASSWORD=… AIRBXL_JWT_SECRET=<32+ caractères> AIRBXL_CRON_SECRET=… ./gradlew :server:bootRun`. Variables de prod : voir `server/src/main/resources/application.yaml`. Image : `./gradlew :server:bootJar && docker build -f server/Dockerfile .`

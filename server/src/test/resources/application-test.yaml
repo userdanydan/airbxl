@@ -1,1 +1,4 @@
-airbxl.cron-secret: test-secret
+airbxl:
+  cron-secret: test-secret
+  jwt-secret: test-jwt-secret-0123456789abcdef-0123456789
+  web-base-url: https://airbxl.test

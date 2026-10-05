@@ -45,7 +45,7 @@ class TickTest(
     }
 
     private fun subscribed(uid: String, state: AlertState? = null) {
-        store.ensureUser(uid)
+        jdbc.createUser(uid)
         store.saveSubscription(PushSubscription(uid, PushKind.FCM, "token-$uid"))
         state?.let { store.saveAlertState(uid, it) }
     }
@@ -101,7 +101,7 @@ class TickTest(
     @Test
     fun `abonnement expiré supprimé, utilisateurs sans appareil ignorés`() {
         subscribed("alice", AlertState(lastZone = Zone.BLUE, windowsOpenSinceMs = FIXTURE_NOW_MS))
-        store.ensureUser("bob") // pas d'appareil
+        jdbc.createUser("bob") // pas d'appareil
         notifier.result = SendResult.GONE
 
         tick().andExpect(jsonPath("$.users").value(1)).andExpect(jsonPath("$.removedSubscriptions").value(1))

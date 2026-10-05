@@ -10,7 +10,8 @@ import org.springframework.web.cors.CorsConfigurationSource
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 
 /**
- * - /api : jeton d'identité Firebase (JWT) obligatoire, vérifié via les clés publiques Google.
+ * - /auth : public (inscription, connexion, rafraîchissement, mot de passe oublié).
+ * - /api : jeton d'accès émis par ce serveur (JWT HS256, voir TokenService) obligatoire.
  * - /jobs : protégé par le secret de cron (vérifié dans JobsController).
  */
 @Configuration
@@ -21,7 +22,7 @@ class SecurityConfig {
         .cors { }
         .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
         .authorizeHttpRequests {
-            it.requestMatchers("/actuator/health", "/jobs/**").permitAll()
+            it.requestMatchers("/actuator/health", "/auth/**", "/jobs/**").permitAll()
             it.anyRequest().authenticated()
         }
         .oauth2ResourceServer { it.jwt { } }
@@ -30,11 +31,13 @@ class SecurityConfig {
     @Bean
     fun corsConfigurationSource(props: AirbxlProperties): CorsConfigurationSource =
         UrlBasedCorsConfigurationSource().apply {
-            registerCorsConfiguration("/api/**", CorsConfiguration().apply {
+            val cors = CorsConfiguration().apply {
                 allowedOrigins = props.allowedOrigins
                 allowedMethods = listOf("GET", "PUT", "POST", "DELETE")
                 allowedHeaders = listOf("Authorization", "Content-Type")
                 maxAge = 3600
-            })
+            }
+            registerCorsConfiguration("/api/**", cors)
+            registerCorsConfiguration("/auth/**", cors)
         }
 }

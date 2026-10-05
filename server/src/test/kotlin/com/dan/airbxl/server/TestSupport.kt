@@ -12,6 +12,7 @@ import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
+import org.springframework.jdbc.core.simple.JdbcClient
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.time.Clock
 import java.time.Instant
@@ -26,6 +27,17 @@ class MutableClock(var ms: Long = FIXTURE_NOW_MS) : Clock() {
     override fun getZone(): ZoneId = ZoneOffset.UTC
     override fun withZone(zone: ZoneId?): Clock = this
     override fun instant(): Instant = Instant.ofEpochMilli(ms)
+}
+
+class RecordingMailer : Mailer {
+    data class Mail(val to: String, val subject: String, val body: String)
+    val sent = mutableListOf<Mail>()
+    override fun send(to: String, subject: String, body: String) { sent += Mail(to, subject, body) }
+}
+
+/** Crée un compte directement en base (pour les tests qui ne portent pas sur l'authentification). */
+fun JdbcClient.createUser(uid: String, email: String = "$uid@test.local") {
+    sql("insert into users(uid, email, password_hash) values (?, ?, 'x')").params(uid, email).update()
 }
 
 class RecordingNotifier : Notifier {
@@ -62,6 +74,10 @@ class TestInfra {
     @Bean
     @Primary
     fun recordingNotifier() = RecordingNotifier()
+
+    @Bean
+    @Primary
+    fun recordingMailer() = RecordingMailer()
 
     @Bean
     @Primary

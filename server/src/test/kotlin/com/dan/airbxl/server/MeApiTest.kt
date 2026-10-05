@@ -32,6 +32,8 @@ class MeApiTest(
     @BeforeEach
     fun cleanDb() {
         jdbc.sql("truncate users cascade").update()
+        jdbc.createUser("alice")
+        jdbc.createUser("bob")
     }
 
     private fun MockHttpServletRequestBuilder.asUser(uid: String = "alice") =
@@ -113,7 +115,7 @@ class MeApiTest(
 
         mvc.perform(delete("/api/me").asUser()).andExpect(status().isNoContent)
 
-        assertEquals(0, jdbc.sql("select count(*) from users").query(Int::class.java).single())
+        assertEquals(listOf("bob"), jdbc.sql("select uid from users").query(String::class.java).list())
         assertEquals(0, jdbc.sql("select count(*) from push_subscriptions").query(Int::class.java).single())
     }
 }

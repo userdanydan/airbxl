@@ -8,16 +8,12 @@ import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * Données par utilisateur (uid Firebase). Réglages et état d'alerte stockés en JSON,
+ * Données par utilisateur (uid = identifiant du compte, voir AccountStore). Réglages et état d'alerte stockés en JSON,
  * avec la même sérialisation que le stockage local des applis.
  */
 @Repository
 class UserStore(private val jdbc: JdbcClient) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-
-    fun ensureUser(uid: String) {
-        jdbc.sql("insert into users(uid) values (?) on conflict do nothing").param(uid).update()
-    }
 
     fun settings(uid: String): Settings? =
         jdbc.sql("select data::text from user_settings where uid = ?").param(uid)

@@ -1,20 +1,20 @@
 # Configuration par variables d'environnement (Render) :
 #   SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD  (Neon, avec ?sslmode=require)
-#   FIREBASE_PROJECT_ID, AIRBXL_CRON_SECRET, ALLOWED_ORIGINS (séparées par des virgules)
+#   AIRBXL_JWT_SECRET (≥ 32 caractères aléatoires), AIRBXL_CRON_SECRET, AIRBXL_WEB_BASE_URL,
+#   ALLOWED_ORIGINS (séparées par des virgules)
+#   SMTP (optionnel, sinon e-mails journalisés) : SPRING_MAIL_HOST / _PORT / _USERNAME / _PASSWORD, AIRBXL_MAIL_FROM
 spring:
   application.name: airbxl-server
   threads.virtual.enabled: true
   datasource.hikari:
     maximum-pool-size: 3       # Neon gratuit + petite instance
     connection-timeout: 10000  # ms (Neon se réveille en < 1 s)
-  security.oauth2.resourceserver.jwt:
-    issuer-uri: https://securetoken.google.com/${FIREBASE_PROJECT_ID:airbxl}
-    jwk-set-uri: https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com
-    audiences: ${FIREBASE_PROJECT_ID:airbxl}
+  mail.properties.mail.smtp.starttls.enable: true
 
 airbxl:
   cron-secret: ${AIRBXL_CRON_SECRET:}
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:8080}
+  jwt-secret: ${AIRBXL_JWT_SECRET:}
 
 management:
   endpoints.web.exposure.include: health
