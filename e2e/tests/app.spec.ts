@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 // Mêmes réponses enregistrées que les tests d'intégration Kotlin.
-const FIXTURES = new URL('../../shared/src/androidHostTest/resources/fixtures/', import.meta.url);
+const FIXTURES = new URL('../../testdata/api/', import.meta.url);
 const FIXTURE_NOW = new Date(1_791_194_400_000); // heure de l'enregistrement
 
 function fixtureFor(url: URL): string {

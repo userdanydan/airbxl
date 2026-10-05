@@ -4,7 +4,7 @@ import com.dan.airbxl.data.MeasuredPollutant
 import com.dan.airbxl.data.Pollutant
 import com.dan.airbxl.data.StationReading
 import com.dan.airbxl.logic.AlertState
-import com.dan.airbxl.logic.Indoor
+import com.dan.airbxl.logic.KeyValueStore
 import com.dan.airbxl.logic.Settings
 import com.dan.airbxl.logic.SettingsRepository
 import com.dan.airbxl.logic.Zone
@@ -12,7 +12,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-class SettingsAndHelpersTest {
+class SettingsAndStationsTest {
+    private class MemoryStore(val map: MutableMap<String, String> = mutableMapOf()) : KeyValueStore {
+        override fun get(key: String): String? = map[key]
+        override fun put(key: String, value: String) { map[key] = value }
+    }
+
     @Test
     fun settingsAndStateSurviveARoundTrip() {
         val repo = SettingsRepository(MemoryStore())
@@ -44,12 +49,6 @@ class SettingsAndHelpersTest {
         assertEquals(12, localHour(ms, 7200))
         assertEquals("12h00", formatTime(ms, 7200))
         assertEquals("10h05", formatTime(ms + 5 * 60_000, 0))
-    }
-
-    @Test
-    fun indoorFromSensorsNeedsBothValues() {
-        assertEquals(Indoor(20.0, 50.0), SensorReading(20.0, 50.0).toIndoorOrNull())
-        assertNull(SensorReading(temperature = 20.0).toIndoorOrNull())
     }
 
     @Test

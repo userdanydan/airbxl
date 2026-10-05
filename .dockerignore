@@ -1,0 +1,3 @@
+# Contexte Docker minimal : seulement le jar de l API
+*
+!server/build/libs/server.jar

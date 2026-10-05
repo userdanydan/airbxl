@@ -32,13 +32,11 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            api(project(":core"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)
             implementation(libs.compose.material3)
-            implementation(libs.ktor.client.core)
-            implementation(libs.kotlinx.coroutines.core)
-            implementation(libs.kotlinx.serialization.json)
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
@@ -51,9 +49,12 @@ kotlin {
             implementation(libs.kotlin.test)
         }
         // Tests d'intégration (JVM) : vrai code réseau + parsing, HTTP simulé par des fixtures enregistrées.
-        getByName("androidHostTest").dependencies {
-            implementation(libs.ktor.client.mock)
-            implementation(libs.kotlinx.coroutines.test)
+        getByName("androidHostTest") {
+            resources.srcDir(rootProject.file("testdata"))
+            dependencies {
+                implementation(libs.ktor.client.mock)
+                implementation(libs.kotlinx.coroutines.test)
+            }
         }
     }
 }

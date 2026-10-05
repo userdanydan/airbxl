@@ -13,11 +13,11 @@ import io.ktor.http.headersOf
 const val FIXTURE_NOW_MS = 1_791_194_400_000L
 
 /**
- * Réponses réelles enregistrées le 2026-10-05 (src/androidHostTest/resources/fixtures).
+ * Réponses réelles enregistrées le 2026-10-05 (testdata/api, à la racine du dépôt).
  * Pour les rafraîchir : voir CLAUDE.md, section Tests.
  */
 fun fixture(name: String): String =
-    requireNotNull(Fixtures::class.java.getResource("/fixtures/$name")) { "fixture manquante : $name" }.readText()
+    requireNotNull(Fixtures::class.java.getResource("/api/$name")) { "fixture manquante : $name" }.readText()
 
 private object Fixtures
 

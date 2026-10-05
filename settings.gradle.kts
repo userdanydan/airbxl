@@ -19,4 +19,4 @@ dependencyResolutionManagement {
     }
 }
 
-include(":shared", ":androidApp")
+include(":core", ":shared", ":androidApp", ":server")

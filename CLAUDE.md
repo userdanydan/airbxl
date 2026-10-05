@@ -1,32 +1,40 @@
-# AirBXL — Compose Multiplatform (Android + Web/Wasm)
+# AirBXL — Compose Multiplatform (Android + Web/Wasm) + API Spring Boot
 
 Conseille quand ouvrir/fermer les fenêtres à Anderlecht. Fonctionnement et algorithme : voir `README.md`.
 
 ## Carte du code
-- `shared/src/commonMain/.../logic/` : logique pure (Advisor, Planner, AlertEngine, Settings). **C'est là que vivent les règles métier.**
-- `shared/src/commonMain/.../data/Api.kt` : appels IRCELINE + Open-Meteo (Ktor) → `Snapshot`.
-- `shared/src/commonMain/.../AppController.kt` : orchestration (refresh, alertes, persistance).
-- `shared/src/commonMain/.../ui/` : écrans Compose (pas de logique métier ici).
-- `shared/src/wasmJsMain/` et `androidApp/` : implémentations de `PlatformServices`.
+| Module | Rôle | Cibles |
+|---|---|---|
+| `core/` | **Règles métier** (`logic/` : Advisor, Planner, AlertEngine, Settings) + accès API (`data/Api.kt` : IRCELINE, Open-Meteo → `Snapshot`) + `Time.kt`. Aucune UI. | JVM, Android, Wasm |
+| `shared/` | Appli Compose : `AppController.kt` (orchestration, alertes, persistance locale), `ui/` (écrans, pas de logique métier), `wasmJsMain/` (plateforme web) | Android, Wasm |
+| `androidApp/` | Plateforme Android (capteurs, WorkManager, notifications) | Android |
+| `server/` | API Spring Boot 4 (Kotlin) : `/api/me/*` (réglages, abonnements push, fenêtres, suppression de compte ; JWT Firebase), `/jobs/tick` (cron, en-tête `X-Cron-Secret`), Postgres + Flyway (`src/main/resources/db/migration`) | JVM 21 |
+
+- Une règle métier se code **une seule fois dans `core/`** : l'appli et le serveur (`TickService`) l'appellent. Ne jamais la dupliquer côté serveur.
+- Le serveur stocke `Settings`/`AlertState` en JSON (kotlinx, mêmes types que l'appli). Changement de schéma → nouvelle migration `V<n>__*.sql`, jamais modifier une migration existante.
+- Notifications : interface `Notifier` (pour l'instant `LoggingNotifier` ; Web Push/FCM à venir).
 - Code et commentaires en français.
 
 ## Tests — pyramide
 | Niveau | Où | Outil | Commande |
 |---|---|---|---|
-| Unitaires (la majorité) | `shared/src/commonTest` | kotlin.test | `./gradlew :shared:testAndroidHostTest` |
-| Intégration (chemins critiques) | `shared/src/androidHostTest/.../integration` | Ktor `MockEngine` + fixtures réelles | idem |
+| Unitaires (la majorité) | `core/src/commonTest`, `shared/src/commonTest` | kotlin.test | `./gradlew :core:jvmTest` |
+| Intégration appli | `core/src/jvmTest`, `shared/src/androidHostTest/.../integration` | Ktor `MockEngine` + réponses réelles enregistrées | `./gradlew :shared:testAndroidHostTest` |
+| Intégration serveur | `server/src/test` | `@SpringBootTest` + MockMvc + **Postgres 17 Testcontainers** (Docker requis) | `./gradlew :server:test` |
 | E2E (quelques parcours) | `e2e/tests` | Playwright sur le bundle Wasm de prod | voir ci-dessous |
 
-- Itérer vite : `./gradlew :shared:testAndroidHostTest --tests '*AdvisorTest*'` (< 10 s). Suite complète avant de rendre la main.
-- Couverture : `./gradlew :shared:koverVerify` (seuil 80 % lignes sur `logic`, `data`, `AppController` ; l'UI est exclue). Rapport : `:shared:koverHtmlReport`. Ne jamais baisser le seuil ni ajouter d'exclusion pour faire passer un build.
-- Toute règle métier modifiée/ajoutée dans `logic/` → un test unitaire qui la décrit (nom de test = la règle, en français).
+- Itérer vite : `./gradlew :core:jvmTest --tests '*AdvisorTest*'` (< 10 s) ; serveur : `./gradlew :server:test --tests '*TickTest*'` (~40 s, un seul conteneur Postgres partagé). Suite complète avant de rendre la main.
+- Docker arrêté (`Cannot connect to the Docker daemon`) → `open -a Docker`, puis relancer.
+- Couverture : `./gradlew :core:koverVerify :shared:koverVerify :server:koverVerify` (seuil 80 % lignes par module ; UI Compose exclue). Ne jamais baisser un seuil ni ajouter d'exclusion pour faire passer un build.
+- Toute règle métier modifiée/ajoutée dans `core/logic/` → test unitaire qui la décrit (nom = la règle, en français).
 - Bug corrigé → test de non-régression au niveau le plus bas qui le reproduit.
-- Intégration : seulement pour un nouvel appel réseau, un nouveau format de réponse ou un nouveau chemin dans `AppController`. Pas de vrai réseau dans les tests.
+- Intégration : seulement pour un nouvel appel réseau, un nouvel endpoint, une nouvelle requête SQL ou un nouveau chemin dans `AppController`/`TickService`. Pas de vrai réseau dans les tests.
+- Serveur : temps contrôlé par `MutableClock` (avancer l'horloge, jamais attendre) ; notifications vérifiées via `RecordingNotifier` ; auth simulée avec `jwt().jwt { it.subject("uid") }`.
 - E2E : seulement pour un nouveau parcours utilisateur majeur. L'UI est un `<canvas>` mais Compose expose un arbre d'accessibilité : asserter avec `getByText`/`getByRole`, cliquer avec le helper `tap()` (le canvas intercepte les clics DOM). Pas de coordonnées en dur, pas de `waitForTimeout`. Signal « données chargées » : `localStorage` `airbxl.alert_state` (écrit avant l'affichage — ne suffit pas à garantir que l'UI est prête).
 - Ne pas tester : getters/data classes triviales, Composables purement visuels, code plateforme (`WebPlatform`, `Workers.kt`).
 
 ### Fixtures
-`shared/src/androidHostTest/resources/fixtures/` = vraies réponses API enregistrées le 2026-10-05 (`FIXTURE_NOW_MS`), partagées par l'intégration **et** l'e2e. Pour les rafraîchir (changement d'API) : ré-enregistrer avec `curl` les URL de `Api.kt`, garder les stations < 8 km + 2 lointaines, puis mettre à jour `FIXTURE_NOW_MS` (`current.time` × 1000) et les attentes des tests.
+`testdata/api/` = vraies réponses API enregistrées le 2026-10-05 (`FIXTURE_NOW_MS`), partagées par **toutes** les intégrations (core, shared, server) et l'e2e. Pour les rafraîchir (changement d'API) : ré-enregistrer avec `curl` les URL de `core/.../data/Api.kt`, garder les stations < 8 km + 2 lointaines, puis mettre à jour `FIXTURE_NOW_MS` (`current.time` × 1000) dans chaque `Fixtures.kt`/`TestSupport.kt` et les attentes des tests.
 
 ### E2E en local
 ```bash
@@ -35,8 +43,9 @@ cd e2e && npm ci && npx playwright install chromium && npx playwright test
 ```
 
 ## CI
-`.github/workflows/ci.yml` (GitHub Actions) : job `check` (tests + `koverVerify` + `assembleDebug`) et job `e2e` en parallèle, sur push `main` et PR. Si la CI échoue, reproduire avec la même commande en local avant de corriger.
+`.github/workflows/ci.yml` (GitHub Actions), 3 jobs en parallèle sur push `main` et PR : `check` (core + shared + `assembleDebug`), `server` (tests Testcontainers + couverture + `bootJar`), `e2e`. Si la CI échoue, reproduire avec la même commande en local avant de corriger.
 
-## Lancer l'appli
+## Lancer
 - Web : `./gradlew :shared:wasmJsBrowserDevelopmentRun` → http://localhost:8080
 - Android : `./gradlew :androidApp:installDebug`
+- Serveur : Postgres local puis `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/airbxl SPRING_DATASOURCE_USERNAME=… SPRING_DATASOURCE_PASSWORD=… AIRBXL_CRON_SECRET=… ./gradlew :server:bootRun`. Variables de prod : voir `server/src/main/resources/application.yaml`. Image : `./gradlew :server:bootJar && docker build -f server/Dockerfile .`

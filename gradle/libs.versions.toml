@@ -9,6 +9,7 @@ serialization = "1.11.0"
 activity-compose = "1.12.4"
 work = "2.11.2"
 kover = "0.9.11"
+spring-boot = "4.1.1"
 
 [libraries]
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
@@ -25,6 +26,8 @@ androidx-activity-compose = { module = "androidx.activity:activity-compose", ver
 androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+ktor-client-java = { module = "io.ktor:ktor-client-java", version.ref = "ktor" }
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 
 [plugins]
@@ -35,3 +38,6 @@ composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "compose-mu
 androidApplication = { id = "com.android.application", version.ref = "agp" }
 androidKmpLibrary = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
+kotlinJvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlinSpring = { id = "org.jetbrains.kotlin.plugin.spring", version.ref = "kotlin" }
+springBoot = { id = "org.springframework.boot", version.ref = "spring-boot" }
