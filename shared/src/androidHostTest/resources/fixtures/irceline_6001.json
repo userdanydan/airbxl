@@ -1,0 +1,170 @@
+[
+ {
+  "id": "100034",
+  "label": "Particulate Matter < 2.5 µm 100034 - FIDAS - procedure, 41REG1 - Brussel (Bld du Régent)",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1741,
+    "label": "41REG1 - Brussel (Bld du Régent)"
+   },
+   "geometry": {
+    "coordinates": [
+     4.367005785367071,
+     50.84356660319525,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 35.396
+  }
+ },
+ {
+  "id": "6532",
+  "label": "Particulate Matter < 2.5 µm 6532 - FDMS PM2,5 - procedure, 41B011 - Berchem-Sainte-Agathe",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1113,
+    "label": "41B011 - Berchem-Sainte-Agathe"
+   },
+   "geometry": {
+    "coordinates": [
+     4.288336366305905,
+     50.85803059327685,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 19.778
+  }
+ },
+ {
+  "id": "6564",
+  "label": "Particulate Matter < 2.5 µm 6564 - TEOM FDMS - procedure, 41N043 - Haren",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1117,
+    "label": "41N043 - Haren"
+   },
+   "geometry": {
+    "coordinates": [
+     4.38296325180234,
+     50.883559811382206,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 31.228
+  }
+ },
+ {
+  "id": "6579",
+  "label": "Particulate Matter < 2.5 µm 6579 - TEOM FDMS - procedure, 41R001 - Molenbeek-Saint-Jean",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1118,
+    "label": "41R001 - Molenbeek-Saint-Jean"
+   },
+   "geometry": {
+    "coordinates": [
+     4.333819707712016,
+     50.84966548806797,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791187200000,
+   "value": 38.602
+  }
+ },
+ {
+  "id": "6627",
+  "label": "Particulate Matter < 2.5 µm 6627 - TEOM FDMS - procedure, 41R012 - Uccle",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1122,
+    "label": "41R012 - Uccle"
+   },
+   "geometry": {
+    "coordinates": [
+     4.358538856351678,
+     50.796631638497885,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 23.213
+  }
+ },
+ {
+  "id": "100005",
+  "label": "Particulate Matter < 2.5 µm 100005 - Unknown device - procedure, 44RL01 - Roeselare",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1070,
+    "label": "44RL01 - Roeselare"
+   },
+   "geometry": {
+    "coordinates": [
+     3.121155598901244,
+     50.95317728023859,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 17.27
+  }
+ },
+ {
+  "id": "100006",
+  "label": "Particulate Matter < 2.5 µm 100006 - Unknown device - procedure, 40OB01 - Oostrozebeke",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1066,
+    "label": "40OB01 - Oostrozebeke"
+   },
+   "geometry": {
+    "coordinates": [
+     3.3073857993357563,
+     50.91722844102679,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 29.791
+  }
+ }
+]

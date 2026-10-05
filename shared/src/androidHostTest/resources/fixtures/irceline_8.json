@@ -1,0 +1,458 @@
+[
+ {
+  "id": "100032",
+  "label": "Nitrogen dioxide 100032 - vanaf 970317 AC-31M (Environneme - procedure, 41REG1 - Brussel (Bld du Régent)",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1741,
+    "label": "41REG1 - Brussel (Bld du Régent)"
+   },
+   "geometry": {
+    "coordinates": [
+     4.367005785367071,
+     50.84356660319525,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 57.5
+  }
+ },
+ {
+  "id": "100036",
+  "label": "Nitrogen dioxide 100036 - vanaf 970317 AC-31M (Environneme - procedure, 41CHA1 - Brussel (Ganshoren)",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1742,
+    "label": "41CHA1 - Brussel (Ganshoren)"
+   },
+   "geometry": {
+    "coordinates": [
+     4.306158790881908,
+     50.87036591660655,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 22.5
+  }
+ },
+ {
+  "id": "10614",
+  "label": "Nitrogen dioxide 10614 - Unknown device - procedure, 41B008 - Brussel (Beliardstraat)",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1711,
+    "label": "41B008 - Brussel (Beliardstraat)"
+   },
+   "geometry": {
+    "coordinates": [
+     4.376149069749031,
+     50.84078856650011,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 34.0
+  }
+ },
+ {
+  "id": "10959",
+  "label": "Nitrogen dioxide 10959 - vanaf 970317 AC-31M (Environneme - procedure, 41BUL1 - Brussel (Bld du Midi)",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1750,
+    "label": "41BUL1 - Brussel (Bld du Midi)"
+   },
+   "geometry": {
+    "coordinates": [
+     4.341821001555247,
+     50.837909259201666,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 37.5
+  }
+ },
+ {
+  "id": "11021",
+  "label": "Nitrogen dioxide 11021 - THIS 42C - procedure, 41VBX1 - Brussel (Rue de Grand Ile)",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1754,
+    "label": "41VBX1 - Brussel (Rue de Grand Ile)"
+   },
+   "geometry": {
+    "coordinates": [
+     4.346090383271139,
+     50.846081614357004,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1753596000000,
+   "value": 7.5
+  }
+ },
+ {
+  "id": "11023",
+  "label": "Nitrogen dioxide 11023 - THIS 42C - procedure, 41VBX2 - Brussel (Rue des Tanneurs)",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1755,
+    "label": "41VBX2 - Brussel (Rue des Tanneurs)"
+   },
+   "geometry": {
+    "coordinates": [
+     4.346831357738303,
+     50.84028350969499,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1780272000000,
+   "value": 11.5
+  }
+ },
+ {
+  "id": "11025",
+  "label": "Nitrogen dioxide 11025 - THIS 42C - procedure, 41VBX3 - Brussel (Rue de Laeken)",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1756,
+    "label": "41VBX3 - Brussel (Rue de Laeken)"
+   },
+   "geometry": {
+    "coordinates": [
+     4.352448633491195,
+     50.855018198788585,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1786784400000,
+   "value": 21.0
+  }
+ },
+ {
+  "id": "6504",
+  "label": "Nitrogen dioxide 6504 - vanaf 970317 AC-31M (Environneme - procedure, 41B001 - Arts-Loi",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1109,
+    "label": "41B001 - Arts-Loi"
+   },
+   "geometry": {
+    "coordinates": [
+     4.3686812234614925,
+     50.84571510092836,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 45.5
+  }
+ },
+ {
+  "id": "6508",
+  "label": "Nitrogen dioxide 6508 - AC-31M (Environnement); buiten werking tussen 20060301 tem 20080317 - procedure, 41B004 - Bruxelles (Sainte-Catherine)",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1110,
+    "label": "41B004 - Bruxelles (Sainte-Catherine)"
+   },
+   "geometry": {
+    "coordinates": [
+     4.348587474273884,
+     50.850810536794775,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 34.5
+  }
+ },
+ {
+  "id": "6516",
+  "label": "Nitrogen dioxide 6516 - AC-31M (Environnement) - procedure, 41B006 - Bruxelles (Parlement UE)",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1112,
+    "label": "41B006 - Bruxelles (Parlement UE)"
+   },
+   "geometry": {
+    "coordinates": [
+     4.374388283352737,
+     50.83863118763408,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 35.0
+  }
+ },
+ {
+  "id": "6528",
+  "label": "Nitrogen dioxide 6528 - AC-31M (Environnement) - procedure, 41B011 - Berchem-Sainte-Agathe",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1113,
+    "label": "41B011 - Berchem-Sainte-Agathe"
+   },
+   "geometry": {
+    "coordinates": [
+     4.288336366305905,
+     50.85803059327685,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 19.5
+  }
+ },
+ {
+  "id": "6561",
+  "label": "Nitrogen dioxide 6561 - ENVIRONNEMENT AC-31M - procedure, 41N043 - Haren",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1117,
+    "label": "41N043 - Haren"
+   },
+   "geometry": {
+    "coordinates": [
+     4.38296325180234,
+     50.883559811382206,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 46.0
+  }
+ },
+ {
+  "id": "6574",
+  "label": "Nitrogen dioxide 6574 - MELOY NA + AC-31M (Environnement) - procedure, 41R001 - Molenbeek-Saint-Jean",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1118,
+    "label": "41R001 - Molenbeek-Saint-Jean"
+   },
+   "geometry": {
+    "coordinates": [
+     4.333819707712016,
+     50.84966548806797,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791187200000,
+   "value": 32.0
+  }
+ },
+ {
+  "id": "6615",
+  "label": "Nitrogen dioxide 6615 - AC-31M (Environnement) sedert 96 - procedure, 41R002 - Ixelles",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1119,
+    "label": "41R002 - Ixelles"
+   },
+   "geometry": {
+    "coordinates": [
+     4.384718841699584,
+     50.825127872957104,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 29.0
+  }
+ },
+ {
+  "id": "6622",
+  "label": "Nitrogen dioxide 6622 - AC-31M (Environnement) sedert 97 - procedure, 41R012 - Uccle",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1122,
+    "label": "41R012 - Uccle"
+   },
+   "geometry": {
+    "coordinates": [
+     4.358538856351678,
+     50.796631638497885,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 18.0
+  }
+ },
+ {
+  "id": "7177",
+  "label": "Nitrogen dioxide 7177 - Unknown device - procedure, 47E007 - Sint-Pieters-Leeuw",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1231,
+    "label": "47E007 - Sint-Pieters-Leeuw"
+   },
+   "geometry": {
+    "coordinates": [
+     4.25262845287286,
+     50.79529862668806,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 16.0
+  }
+ },
+ {
+  "id": "7186",
+  "label": "Nitrogen dioxide 7186 - Unknown device - procedure, 47E013 - Vorst",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1234,
+    "label": "47E013 - Vorst"
+   },
+   "geometry": {
+    "coordinates": [
+     4.328384665101025,
+     50.81170089402065,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 25.5
+  }
+ },
+ {
+  "id": "100019",
+  "label": "Nitrogen dioxide 100019 -  - procedure, 42R842 - Mechelen (Hendrik Speecqvest)",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1744,
+    "label": "42R842 - Mechelen (Hendrik Speecqvest)"
+   },
+   "geometry": {
+    "coordinates": [
+     4.483255334197501,
+     51.020374444318165,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 40.5
+  }
+ },
+ {
+  "id": "100026",
+  "label": "Nitrogen dioxide 100026 - THIS 42C - procedure, 43R202 - Liège",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1740,
+    "label": "43R202 - Liège"
+   },
+   "geometry": {
+    "coordinates": [
+     5.571781423606139,
+     50.63797831100492,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 21.0
+  }
+ }
+]

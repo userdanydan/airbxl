@@ -1,0 +1,65 @@
+package com.dan.airbxl
+
+import com.dan.airbxl.data.MeasuredPollutant
+import com.dan.airbxl.data.Pollutant
+import com.dan.airbxl.data.StationReading
+import com.dan.airbxl.logic.AlertState
+import com.dan.airbxl.logic.Indoor
+import com.dan.airbxl.logic.Settings
+import com.dan.airbxl.logic.SettingsRepository
+import com.dan.airbxl.logic.Zone
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class SettingsAndHelpersTest {
+    @Test
+    fun settingsAndStateSurviveARoundTrip() {
+        val repo = SettingsRepository(MemoryStore())
+        val s = Settings(targetTemperature = 19.5, pollenAllergy = true, stationId = 1030)
+        val st = AlertState(lastZone = Zone.RED, plannedCloseAtMs = 42L)
+        repo.saveSettings(s)
+        repo.saveState(st)
+        assertEquals(s, repo.loadSettings())
+        assertEquals(st, repo.loadState())
+    }
+
+    @Test
+    fun corruptedOrMissingStorageFallsBackToDefaults() {
+        val repo = SettingsRepository(MemoryStore(mutableMapOf("settings" to "{oops", "alert_state" to "42")))
+        assertEquals(Settings(), repo.loadSettings())
+        assertEquals(AlertState(), repo.loadState())
+        assertEquals(Settings(), SettingsRepository(MemoryStore()).loadSettings())
+    }
+
+    @Test
+    fun unknownKeysFromAnOlderVersionAreIgnored() {
+        val repo = SettingsRepository(MemoryStore(mutableMapOf("settings" to """{"targetTemperature":18.0,"removed":1}""")))
+        assertEquals(18.0, repo.loadSettings().targetTemperature)
+    }
+
+    @Test
+    fun timeFormattingUsesLocalOffset() {
+        val ms = 1_791_194_400_000L // 10:00 UTC
+        assertEquals(12, localHour(ms, 7200))
+        assertEquals("12h00", formatTime(ms, 7200))
+        assertEquals("10h05", formatTime(ms + 5 * 60_000, 0))
+    }
+
+    @Test
+    fun indoorFromSensorsNeedsBothValues() {
+        assertEquals(Indoor(20.0, 50.0), SensorReading(20.0, 50.0).toIndoorOrNull())
+        assertNull(SensorReading(temperature = 20.0).toIndoorOrNull())
+    }
+
+    @Test
+    fun nearestStationWeighsMostInTheAverage() {
+        fun r(id: Int, v: Double, d: Double) = StationReading(id, "s$id", v, 0L, d)
+        val m = MeasuredPollutant(Pollutant.NO2, listOf(r(1, 10.0, 1.0), r(2, 50.0, 4.0)))
+        val avg = m.valueFor(null)!!
+        assertEquals(10 + 40 * (1 / 16.0) / (1 + 1 / 16.0), avg, 1e-9)
+        assertEquals(50.0, m.valueFor(2))
+        assertNull(m.valueFor(99))
+        assertNull(MeasuredPollutant(Pollutant.NO2, emptyList()).valueFor(null))
+    }
+}

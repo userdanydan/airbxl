@@ -1,0 +1,194 @@
+[
+ {
+  "id": "6509",
+  "label": "Ozone 6509 - AF 41M (Environnement); buiten werking tussen 20060301 tem 20080317 - procedure, 41B004 - Bruxelles (Sainte-Catherine)",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1110,
+    "label": "41B004 - Bruxelles (Sainte-Catherine)"
+   },
+   "geometry": {
+    "coordinates": [
+     4.348587474273884,
+     50.850810536794775,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1676883600000,
+   "value": 43.0
+  }
+ },
+ {
+  "id": "6517",
+  "label": "Ozone 6517 - O3-41M - procedure, 41B006 - Bruxelles (Parlement UE)",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1112,
+    "label": "41B006 - Bruxelles (Parlement UE)"
+   },
+   "geometry": {
+    "coordinates": [
+     4.374388283352737,
+     50.83863118763408,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1427972400000,
+   "value": 57.0
+  }
+ },
+ {
+  "id": "6530",
+  "label": "Ozone 6530 - O3-41M (SN172-Environnement) tot 16/2/2001 vanaf dan SN1270 - procedure, 41B011 - Berchem-Sainte-Agathe",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1113,
+    "label": "41B011 - Berchem-Sainte-Agathe"
+   },
+   "geometry": {
+    "coordinates": [
+     4.288336366305905,
+     50.85803059327685,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 21.0
+  }
+ },
+ {
+  "id": "6562",
+  "label": "Ozone 6562 - This 49C - procedure, 41N043 - Haren",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1117,
+    "label": "41N043 - Haren"
+   },
+   "geometry": {
+    "coordinates": [
+     4.38296325180234,
+     50.883559811382206,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 13.5
+  }
+ },
+ {
+  "id": "6577",
+  "label": "Ozone 6577 - O3-41M (Environnement) - procedure, 41R001 - Molenbeek-Saint-Jean",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1118,
+    "label": "41R001 - Molenbeek-Saint-Jean"
+   },
+   "geometry": {
+    "coordinates": [
+     4.333819707712016,
+     50.84966548806797,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791187200000,
+   "value": 5.5
+  }
+ },
+ {
+  "id": "6625",
+  "label": "Ozone 6625 - O3-41M (Environnement) sedert 19 - procedure, 41R012 - Uccle",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1122,
+    "label": "41R012 - Uccle"
+   },
+   "geometry": {
+    "coordinates": [
+     4.358538856351678,
+     50.796631638497885,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 40.5
+  }
+ },
+ {
+  "id": "100020",
+  "label": "Ozone 100020 - Unknown device - procedure, 42R842 - Mechelen (Hendrik Speecqvest)",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1744,
+    "label": "42R842 - Mechelen (Hendrik Speecqvest)"
+   },
+   "geometry": {
+    "coordinates": [
+     4.483255334197501,
+     51.020374444318165,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 20.5
+  }
+ },
+ {
+  "id": "10701",
+  "label": "Ozone 10701 - Unknown device - procedure, 43R221 - Liège",
+  "uom": "µg/m³",
+  "station": {
+   "properties": {
+    "id": 1190,
+    "label": "43R221 - Liège"
+   },
+   "geometry": {
+    "coordinates": [
+     5.627835290852658,
+     50.658444416786566,
+     "NaN"
+    ],
+    "type": "Point"
+   },
+   "type": "Feature"
+  },
+  "lastValue": {
+   "timestamp": 1791190800000,
+   "value": 27.0
+  }
+ }
+]

@@ -1,0 +1,106 @@
+package com.dan.airbxl.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.dan.airbxl.AppController
+import com.dan.airbxl.PlatformServices
+import com.dan.airbxl.data.LOCATION_NAME
+
+@Composable
+fun App(platform: PlatformServices) {
+    val scope = rememberCoroutineScope()
+    val controller = remember { AppController(platform, scope) }
+    DisposableEffect(controller) {
+        controller.start()
+        onDispose { }
+    }
+
+    AirTheme {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
+                    Header(controller)
+                    var tab by remember { mutableIntStateOf(0) }
+                    PrimaryTabRow(selectedTabIndex = tab) {
+                        listOf("Maintenant", "Prévisions", "Réglages").forEachIndexed { i, label ->
+                            Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
+                        }
+                    }
+                    if (controller.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    else Spacer(Modifier.height(4.dp))
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        controller.error?.let { ErrorCard(it) }
+                        when (tab) {
+                            0 -> NowScreen(controller)
+                            1 -> ForecastScreen(controller)
+                            else -> SettingsScreen(controller)
+                        }
+                        Spacer(Modifier.height(24.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(controller: AppController) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Air Bruxelles", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                "$LOCATION_NAME · IRCELINE · Open-Meteo · ${controller.platform.name}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = controller::refreshAsync, enabled = !controller.loading) { Text("Actualiser") }
+    }
+}
+
+@Composable
+private fun ErrorCard(message: String) {
+    Box(
+        Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.medium)
+            .padding(12.dp)
+    ) {
+        Text(message, color = MaterialTheme.colorScheme.onErrorContainer)
+    }
+}
