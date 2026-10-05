@@ -1,0 +1,35 @@
+# Blueprint Render : API Spring Boot (plan gratuit, Francfort).
+# Déployée seulement quand la CI GitHub est verte (autoDeployTrigger: checksPass).
+services:
+  - type: web
+    name: airbxl-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - core/**
+        - server/**
+        - gradle/**
+        - "*.gradle.kts"
+        - gradle.properties
+    envVars:
+      # Neon : jdbc:postgresql://<hôte direct, sans -pooler>/<base>?sslmode=require
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: AIRBXL_JWT_SECRET
+        sync: false
+      - key: AIRBXL_CRON_SECRET
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://airbxl.pages.dev
+      - key: AIRBXL_WEB_BASE_URL
+        value: https://airbxl.pages.dev

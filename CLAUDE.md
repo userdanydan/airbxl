@@ -46,6 +46,16 @@ cd e2e && npm ci && npx playwright install chromium && npx playwright test
 ## CI
 `.github/workflows/ci.yml` (GitHub Actions), 3 jobs en parallèle sur push `main` et PR : `check` (core + shared + `assembleDebug`), `server` (tests Testcontainers + couverture + `bootJar`), `e2e`. Si la CI échoue, reproduire avec la même commande en local avant de corriger.
 
+## Déploiement (0 €, sans carte)
+| Brique | Où | Comment |
+|---|---|---|
+| Front Wasm | Cloudflare Pages (`airbxl`) | job `deploy` de la CI (après check + server + e2e, sur `main`) |
+| Cron */15 → `/jobs/tick` | Cloudflare Worker `cron/` | job `deploy` (secrets `API_URL`, `CRON_SECRET`) |
+| API | Render Free (`render.yaml`, Francfort) | Render construit `server/Dockerfile` lui-même quand la CI est verte (`checksPass`) |
+| Base | Neon Postgres (Francfort) | URL dans les variables Render ; migrations Flyway au démarrage |
+
+Secrets : GitHub (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CRON_SECRET`, variables `API_URL`, `DEPLOY_ENABLED`) et Render (base, `AIRBXL_JWT_SECRET`, `AIRBXL_CRON_SECRET`). Jamais dans le code ni dans le chat.
+
 ## Lancer
 - Web : `./gradlew :shared:wasmJsBrowserDevelopmentRun` → http://localhost:8080
 - Android : `./gradlew :androidApp:installDebug`

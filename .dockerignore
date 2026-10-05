@@ -1,3 +1,11 @@
-# Contexte Docker minimal : seulement le jar de l API
-*
-!server/build/libs/server.jar
+# Contexte Docker : les sources, sans les sorties de build ni l'outillage local
+**/build/
+.gradle/
+.kotlin/
+.idea/
+**/node_modules/
+e2e/
+cron/
+testdata/
+local.properties
+.git/
