@@ -20,103 +20,114 @@ import androidx.compose.ui.unit.dp
 import com.dan.airbxl.AppController
 import com.dan.airbxl.data.LOCATION_NAME
 import com.dan.airbxl.data.STATION_RADIUS_KM
+import com.dan.airbxl.i18n.K
+import com.dan.airbxl.i18n.Lang
+import com.dan.airbxl.i18n.lang
 import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(c: AppController) {
     val s = c.settings
+    val t = LocalTr.current
+
+    LanguagePicker(c)
 
     AccountSection(c)
 
-    SectionCard("Alertes") {
+    SectionCard(t(K.SETTINGS_ALERTS_TITLE)) {
         if (!c.notificationsAllowed) {
-            Text("Les notifications ne sont pas autorisées.")
-            Button(onClick = c::requestNotifications) { Text("Autoriser les notifications") }
+            Text(t(K.SETTINGS_NOTIFICATIONS_DENIED))
+            Button(onClick = c::requestNotifications) { Text(t(K.SETTINGS_ALLOW_NOTIFICATIONS)) }
         }
-        ToggleRow("Alerte au début de chaque aération planifiée", s.openAlerts) { v -> c.updateSettings { it.copy(openAlerts = v) } }
-        ToggleRow("Alerte « fermez » si l'air passe en zone rouge", s.closeAlerts) { v -> c.updateSettings { it.copy(closeAlerts = v) } }
-        ToggleRow("Rappel de fermeture après la durée conseillée", s.closeReminder) { v ->
+        ToggleRow(t(K.SETTINGS_ALERT_OPEN), s.openAlerts) { v -> c.updateSettings { it.copy(openAlerts = v) } }
+        ToggleRow(t(K.SETTINGS_ALERT_CLOSE), s.closeAlerts) { v -> c.updateSettings { it.copy(closeAlerts = v) } }
+        ToggleRow(t(K.SETTINGS_CLOSE_REMINDER), s.closeReminder) { v ->
             c.updateSettings { it.copy(closeReminder = v) }
         }
-        LabeledSlider("Aération possible à partir de", s.wakeStartHour.toFloat(), 5f..11f, "${s.wakeStartHour}h") { v ->
+        LabeledSlider(t(K.SETTINGS_WAKE_START), s.wakeStartHour.toFloat(), 5f..11f, t.hour(s.wakeStartHour)) { v ->
             c.updateSettings { it.copy(wakeStartHour = v.roundToInt()) }
         }
-        LabeledSlider("Aération possible jusqu'à", s.wakeEndHour.toFloat(), 18f..23f, "${s.wakeEndHour}h") { v ->
+        LabeledSlider(t(K.SETTINGS_WAKE_END), s.wakeEndHour.toFloat(), 18f..23f, t.hour(s.wakeEndHour)) { v ->
             c.updateSettings { it.copy(wakeEndHour = v.roundToInt()) }
         }
         Text(
-            if (c.platform.supportsBackgroundAlerts)
-                "Vérification en arrière-plan toutes les 15 min environ, même appli fermée."
-            else
-                "Version web : les alertes fonctionnent tant que l'onglet reste ouvert (vérification toutes les 10 min).",
+            if (c.platform.supportsBackgroundAlerts) t(K.SETTINGS_BACKGROUND_ANDROID) else t(K.SETTINGS_BACKGROUND_WEB),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedButton(onClick = c::testNotification, enabled = c.notificationsAllowed) { Text("Envoyer une notification test") }
+        OutlinedButton(onClick = c::testNotification, enabled = c.notificationsAllowed) { Text(t(K.SETTINGS_TEST_NOTIFICATION)) }
     }
 
-    SectionCard("Intérieur", "Utilisées pour calculer l'humidité après aération.") {
+    SectionCard(t(K.SETTINGS_INDOOR_TITLE), t(K.SETTINGS_INDOOR_SUBTITLE)) {
         val hasSensor = c.sensorIndoor != null
         ToggleRow(
-            if (hasSensor) "Utiliser les capteurs du téléphone" else "Utiliser les capteurs du téléphone (aucun détecté)",
+            if (hasSensor) t(K.SETTINGS_USE_SENSORS) else t(K.SETTINGS_USE_SENSORS_NONE),
             s.useDeviceSensors,
         ) { v -> c.updateSettings { it.copy(useDeviceSensors = v) } }
-        LabeledSlider("Température intérieure", s.manualIndoorTemperature.toFloat(), 10f..32f, "${s.manualIndoorTemperature.fmt1()}°") { v ->
+        LabeledSlider(t(K.SETTINGS_INDOOR_TEMPERATURE), s.manualIndoorTemperature.toFloat(), 10f..32f, "${t.num(s.manualIndoorTemperature)}°") { v ->
             c.updateSettings { it.copy(manualIndoorTemperature = (v * 2).roundToInt() / 2.0) }
         }
-        LabeledSlider("Humidité intérieure", s.manualIndoorHumidity.toFloat(), 20f..90f, "${s.manualIndoorHumidity.roundToInt()} %") { v ->
+        LabeledSlider(t(K.SETTINGS_INDOOR_HUMIDITY), s.manualIndoorHumidity.toFloat(), 20f..90f, t.percent(s.manualIndoorHumidity)) { v ->
             c.updateSettings { it.copy(manualIndoorHumidity = v.roundToInt().toDouble()) }
         }
-        LabeledSlider("Température souhaitée", s.targetTemperature.toFloat(), 16f..26f, "${s.targetTemperature.fmt1()}°") { v ->
+        LabeledSlider(t(K.SETTINGS_TARGET_TEMPERATURE), s.targetTemperature.toFloat(), 16f..26f, "${t.num(s.targetTemperature)}°") { v ->
             c.updateSettings { it.copy(targetTemperature = (v * 2).roundToInt() / 2.0) }
         }
     }
 
-    SectionCard("Santé") {
-        ToggleRow("Je suis allergique au pollen", s.pollenAllergy) { v -> c.updateSettings { it.copy(pollenAllergy = v) } }
+    SectionCard(t(K.SETTINGS_HEALTH_TITLE)) {
+        ToggleRow(t(K.SETTINGS_POLLEN_ALLERGY), s.pollenAllergy) { v -> c.updateSettings { it.copy(pollenAllergy = v) } }
     }
 
     StationPicker(c)
 
-    SectionCard("Comment ça marche") {
-        Text(
-            "Chaque heure est classée en 3 zones :\n" +
-                "• Bleu (idéal) : TOUS les critères sont réunis — BelAQI ≤ 3, PM2.5 ≤ 10, PM10 ≤ 20, NO2 ≤ 20, O3 ≤ 80 µg/m³ " +
-                "(nettement sous les seuils OMS 2021), pas de pluie, vent modéré, humidité après aération entre 30 et 60 %, " +
-                "pas plus chaud dehors que dedans.\n" +
-                "• Jaune (acceptable) : jusqu'à ~les seuils OMS (PM2.5 20, PM10 40, NO2 40, O3 120), BelAQI ≤ 5.\n" +
-                "• Rouge (à éviter) : au-delà, pluie, vent fort, chaleur entrante ou air trop humide.\n\n" +
-                "Plan : 2 aérations par jour à ~12 h d'intervalle (recommandation de Bruxelles Environnement), " +
-                "aux meilleurs moments. Si la 2e tomberait en zone rouge, une seule aération est conseillée. " +
-                "Mais toujours au moins une par 24 h : l'air intérieur se dégrade (CO2, humidité, COV), " +
-                "donc même en épisode de pollution on aère brièvement au moment le moins pollué.\n\n" +
-                "Durée : 15 min par temps doux, 8–10 min par temps froid (le renouvellement est plus rapide), " +
-                "raccourcie en zone jaune, 5 min en zone rouge.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
+    SectionCard(t(K.SETTINGS_HOW_TITLE)) {
+        Text(t(K.SETTINGS_HOW_TEXT), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/**
+ * Choix de la langue, en tête des réglages et libellé dans les trois langues (« Langue · Taal ·
+ * Language ») pour qu'on le trouve même dans une langue qu'on ne lit pas. Chaque langue est écrite
+ * dans sa propre langue.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LanguagePicker(c: AppController) {
+    val t = LocalTr.current
+    SectionCard(t(K.SETTINGS_LANGUAGE_TITLE)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Lang.entries.forEach { lang ->
+                FilterChip(
+                    selected = c.settings.lang == lang,
+                    onClick = { c.setLanguage(lang) },
+                    label = { Text(lang.nativeName) },
+                )
+            }
+        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StationPicker(c: AppController) {
+    val t = LocalTr.current
     val stations = c.snapshot?.stations ?: return
     SectionCard(
-        "Station IRCELINE de référence",
-        "Auto : carte RIO-IFDM d'IRCELINE lue à votre position exacte (comme l'app BelAir). " +
-            "En secours : stations à moins de ${STATION_RADIUS_KM.roundToInt()} km, pondérées par la distance.",
+        t(K.SETTINGS_STATION_TITLE),
+        t(K.SETTINGS_STATION_SUBTITLE, STATION_RADIUS_KM.roundToInt()),
     ) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = c.settings.stationId == null,
                 onClick = { c.updateSettings { it.copy(stationId = null) } },
-                label = { Text("Auto (carte à ma position)") },
+                label = { Text(t(K.SETTINGS_STATION_AUTO)) },
             )
             stations.forEach { st ->
                 FilterChip(
                     selected = c.settings.stationId == st.stationId,
                     onClick = { c.updateSettings { it.copy(stationId = st.stationId) } },
-                    label = { Text("${st.stationLabel.substringAfter(" - ")} · ${st.distanceKm.fmt1()} km") },
+                    label = { Text("${st.stationLabel.substringAfter(" - ")} · ${t.num(st.distanceKm)} km") },
                 )
             }
         }

@@ -9,6 +9,9 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:8080',
     viewport: { width: 1280, height: 720 },
+    // Navigateur en français de Belgique : l'appli démarre en français (langue du navigateur).
+    // Le test des langues change ce réglage localement.
+    locale: 'fr-BE',
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
   },

@@ -22,6 +22,10 @@ private fun requestPermission() { js("if ('Notification' in window) { Notificati
 /** Lit puis efface `#reset=…` de l'URL, pour qu'un rechargement ne réutilise pas un lien déjà consommé. */
 private fun takeResetFragment(): String =
     js("(function(){ var h = window.location.hash; if (h.indexOf('#reset=') !== 0) return ''; history.replaceState(null, '', window.location.pathname); return h.substring(7); })()")
+private fun setPageLanguage(code: String, title: String) {
+    js("{ document.documentElement.lang = code; document.title = title; }")
+}
+private fun navigatorLanguage(): String = js("navigator.language || 'fr'")
 private fun hideLoading() { js("{ var e = document.getElementById('loading'); if (e) e.remove(); }") }
 private fun showNotification(title: String, body: String) {
     js("new Notification(title, { body: body, tag: 'airbxl' })")
@@ -32,6 +36,8 @@ object WebPlatform : PlatformServices {
     private var reminder: Job? = null
 
     override val name = "Web"
+
+    override val languageTag: String = navigatorLanguage()
 
     override val store = object : KeyValueStore {
         override fun get(key: String): String? = lsGet("airbxl.$key")
@@ -53,6 +59,8 @@ object WebPlatform : PlatformServices {
 
     // Pas de tâche de fond sur le web : la boucle de l'AppController (10 min) fait le travail.
     override fun scheduleBackgroundChecks(enabled: Boolean) = Unit
+
+    override fun languageChanged(code: String, appTitle: String) = setPageLanguage(code, appTitle)
 
     override fun consumeResetToken(): String? = takeResetFragment().ifBlank { null }
 

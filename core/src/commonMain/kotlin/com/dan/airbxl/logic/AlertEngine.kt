@@ -1,5 +1,9 @@
 package com.dan.airbxl.logic
 
+import com.dan.airbxl.i18n.K
+import com.dan.airbxl.i18n.Tr
+import com.dan.airbxl.i18n.tr
+
 data class AlertMessage(val title: String, val body: String, val kind: Kind) {
     enum class Kind { OPEN, CLOSE }
 }
@@ -21,6 +25,7 @@ object AlertEngine {
         nowMs: Long,
         formatTime: (Long) -> String,
     ): Pair<AlertState, List<AlertMessage>> {
+        val t = settings.tr // notifications dans la langue de l'utilisateur (appli comme serveur)
         val messages = mutableListOf<AlertMessage>()
         val windowsOpen = state.windowsOpenSinceMs != null
         val session = plan.next
@@ -29,11 +34,11 @@ object AlertEngine {
         val sessionIsNow = session != null && nowMs >= session.startMs && nowMs < session.startMs + HOUR
         // Une seule alerte par aération : les aérations sont espacées d'au moins 9 h.
         if (settings.openAlerts && sessionIsNow && !windowsOpen && nowMs - state.lastOpenAlertMs > 6 * HOUR) {
-            val then = plan.sessions.getOrNull(1)?.let { " Prochaine : ${formatTime(it.startMs)}." }
-                ?: " Ensuite, gardez fermé jusqu'à demain."
             messages += AlertMessage(
-                title = "Aérez maintenant (${zoneName(session!!.zone).lowercase()})",
-                body = "Ouvrez grand ~${session.minutes} min.$then",
+                title = t(K.ALERT_OPEN_TITLE, zoneName(session!!.zone, t).lowercase()),
+                body = plan.sessions.getOrNull(1)
+                    ?.let { t(K.ALERT_OPEN_BODY_NEXT, session.minutes, formatTime(it.startMs)) }
+                    ?: t(K.ALERT_OPEN_BODY_LAST, session.minutes),
                 kind = AlertMessage.Kind.OPEN,
             )
             lastOpenAlert = nowMs
@@ -41,8 +46,8 @@ object AlertEngine {
 
         if (settings.closeAlerts && windowsOpen && now.zone == Zone.RED && state.lastZone != Zone.RED) {
             messages += AlertMessage(
-                title = "Fermez les fenêtres",
-                body = now.issues.firstOrNull()?.text ?: "L'air extérieur s'est dégradé.",
+                title = t(K.ALERT_CLOSE_TITLE),
+                body = now.issues.firstOrNull()?.text ?: t(K.ALERT_CLOSE_BODY),
                 kind = AlertMessage.Kind.CLOSE,
             )
         }
@@ -50,15 +55,12 @@ object AlertEngine {
         return state.copy(lastZone = now.zone, lastOpenAlertMs = lastOpenAlert) to messages
     }
 
-    fun zoneName(z: Zone) = when (z) {
-        Zone.BLUE -> "Idéal"
-        Zone.YELLOW -> "Acceptable"
-        Zone.RED -> "À éviter"
-    }
+    /** « Idéal », « Acceptable », « À éviter » (clés zone.blue / zone.yellow / zone.red). */
+    fun zoneName(z: Zone, t: Tr) = t("zone.${z.name.lowercase()}")
 
-    fun closeReminderMessage() = AlertMessage(
-        title = "Fermez les fenêtres",
-        body = "La durée d'aération conseillée est écoulée.",
+    fun closeReminderMessage(t: Tr) = AlertMessage(
+        title = t(K.ALERT_CLOSE_TITLE),
+        body = t(K.ALERT_CLOSE_REMINDER_BODY),
         kind = AlertMessage.Kind.CLOSE,
     )
 }

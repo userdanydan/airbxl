@@ -8,6 +8,11 @@ import com.dan.airbxl.data.AirRepository
 import com.dan.airbxl.data.ApiException
 import com.dan.airbxl.data.NotLoggedInException
 import com.dan.airbxl.data.Snapshot
+import com.dan.airbxl.i18n.K
+import com.dan.airbxl.i18n.Lang
+import com.dan.airbxl.i18n.Tr
+import com.dan.airbxl.i18n.lang
+import com.dan.airbxl.i18n.tr
 import com.dan.airbxl.logic.Advice
 import com.dan.airbxl.logic.Advisor
 import com.dan.airbxl.logic.AlertEngine
@@ -58,7 +63,7 @@ class AirChecker(
             Advisor.now(snapshot, indoor, settings),
             plan(snapshot, indoor, settings, previous),
             settings, previous, now,
-        ) { formatTime(it, snapshot.utcOffsetSeconds) }
+        ) { formatTime(it, snapshot.utcOffsetSeconds, settings.tr) }
         settingsRepository.saveState(state)
         if (platform.notificationsAllowed()) messages.forEach(platform::notify)
         fireCloseReminderIfDue()
@@ -71,7 +76,7 @@ class AirChecker(
         val at = state.plannedCloseAtMs ?: return
         if (nowMs() < at - 60_000L) return
         settingsRepository.saveState(state.copy(plannedCloseAtMs = null))
-        if (settingsRepository.loadSettings().closeReminder) platform.notify(AlertEngine.closeReminderMessage())
+        if (settingsRepository.loadSettings().closeReminder) platform.notify(AlertEngine.closeReminderMessage(settingsRepository.loadSettings().tr))
     }
 
     fun saveLastIndoor(indoor: Indoor) {
@@ -92,13 +97,32 @@ class AppController(
     val platform: PlatformServices,
     private val scope: CoroutineScope,
     repository: AirRepository = AirRepository(),
-    private val account: AccountApi = AccountApi(platform.store),
+    /** null = client de production ; les tests passent un client branché sur un faux serveur. */
+    accountApi: AccountApi? = null,
 ) {
     private val checker = AirChecker(platform, repository)
     private val settingsRepo = checker.settingsRepository
 
-    var settings by mutableStateOf(settingsRepo.loadSettings())
+    var settings by mutableStateOf(initialSettings())
         private set
+
+    /** Traducteur dans la langue choisie : textes de l'UI et messages de ce contrôleur. */
+    val tr: Tr get() = settings.tr
+
+    /** Le client d'API lit la langue à chaque requête : le serveur répond dans la langue courante. */
+    private val account: AccountApi = accountApi ?: AccountApi(platform.store, language = { settings.lang })
+
+    /**
+     * Premier lancement (ou réglages d'avant les traductions) : la langue n'est pas encore choisie,
+     * on prend celle du téléphone ou du navigateur, et on l'enregistre pour qu'elle suive le compte.
+     */
+    private fun initialSettings(): Settings {
+        val stored = settingsRepo.loadSettings()
+        if (stored.language != null) return stored
+        return stored.copy(language = Lang.fromSystem(platform.languageTag).code).also(settingsRepo::saveSettings)
+    }
+
+    fun setLanguage(lang: Lang) = updateSettings { it.copy(language = lang.code) }
     var alertState by mutableStateOf(settingsRepo.loadState())
         private set
     var snapshot by mutableStateOf<Snapshot?>(null)
@@ -166,7 +190,7 @@ class AppController(
             if (msgs.isNotEmpty()) lastMessages = msgs
             alertState = settingsRepo.loadState()
         } catch (e: Throwable) {
-            error = "Impossible de récupérer les données : ${e.message ?: e::class.simpleName}"
+            error = tr(K.APP_LOAD_ERROR, e.message ?: e::class.simpleName)
         } finally {
             loading = false
         }
@@ -206,36 +230,36 @@ class AppController(
     fun register(email: String, password: String): Job = accountAction {
         account.register(email, password)
         account.pushSettings(settings)
-        "Compte créé. Vos réglages sont sauvegardés et suivront vos appareils."
+        tr(K.ACCOUNT_MSG_CREATED)
     }
 
     /** Compte existant : ses réglages (serveur) remplacent ceux de l'appareil. */
     fun login(email: String, password: String): Job = accountAction {
         account.login(email, password)
         applyServerSettings(account.fetchSettings())
-        "Connecté. Réglages synchronisés."
+        tr(K.ACCOUNT_MSG_LOGGED_IN)
     }
 
     fun logout(): Job = accountAction {
         account.logout()
-        "Déconnecté. L'appli continue avec les réglages de cet appareil."
+        tr(K.ACCOUNT_MSG_LOGGED_OUT)
     }
 
     fun deleteAccount(): Job = accountAction {
         account.deleteAccount()
-        "Compte supprimé, ainsi que toutes ses données sur le serveur."
+        tr(K.ACCOUNT_MSG_DELETED)
     }
 
     /** Réponse volontairement identique que l'adresse ait un compte ou non (comme le serveur). */
     fun requestPasswordReset(email: String): Job = accountAction {
         account.requestPasswordReset(email)
-        "Si un compte existe pour cette adresse, un e-mail vient de partir (valable 1 heure)."
+        tr(K.ACCOUNT_MSG_RESET_SENT)
     }
 
     fun confirmPasswordReset(newPassword: String): Job = accountAction {
         account.confirmPasswordReset(requireNotNull(resetToken), newPassword)
         resetToken = null
-        "Mot de passe changé. Connectez-vous avec le nouveau."
+        tr(K.ACCOUNT_MSG_PASSWORD_CHANGED)
     }
 
     private fun applyServerSettings(s: Settings) {
@@ -258,7 +282,7 @@ class AppController(
         } catch (e: ApiException) {
             accountMessage = e.message
         } catch (_: Exception) {
-            accountMessage = "Serveur injoignable. Vérifiez votre connexion et réessayez."
+            accountMessage = tr(K.ACCOUNT_MSG_UNREACHABLE)
         } finally {
             accountEmail = account.email
             accountBusy = false
@@ -293,7 +317,7 @@ class AppController(
 
     fun testNotification() {
         platform.notify(
-            AlertMessage("Test AirBXL", "Les notifications fonctionnent.", AlertMessage.Kind.OPEN)
+            AlertMessage(tr(K.ALERT_TEST_TITLE), tr(K.ALERT_TEST_BODY), AlertMessage.Kind.OPEN)
         )
     }
 

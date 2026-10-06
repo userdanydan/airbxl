@@ -1,5 +1,8 @@
 package com.dan.airbxl.data
 
+import com.dan.airbxl.i18n.Lang
+import com.dan.airbxl.i18n.K
+import com.dan.airbxl.i18n.Tr
 import com.dan.airbxl.logic.KeyValueStore
 import com.dan.airbxl.logic.Settings
 import io.ktor.client.HttpClient
@@ -38,7 +41,7 @@ const val API_BASE_URL = "https://airbxl-api.onrender.com"
 class ApiException(val status: Int, message: String) : Exception(message)
 
 /** La session a expiré ou a été révoquée : l'utilisateur doit se reconnecter. */
-class NotLoggedInException : Exception("Session expirée, reconnectez-vous.")
+class NotLoggedInException(message: String) : Exception(message)
 
 @Serializable
 internal data class TokenPair(val accessToken: String, val refreshToken: String, val expiresIn: Long = 0)
@@ -56,7 +59,14 @@ class AccountApi(
     private val store: KeyValueStore,
     private val client: HttpClient = HttpClient(),
     private val baseUrl: String = API_BASE_URL,
+    /**
+     * Langue courante de l'appli, lue à chaque requête : envoyée au serveur (Accept-Language) pour
+     * qu'il réponde dans cette langue, et utilisée pour nos propres messages de secours.
+     */
+    private val language: () -> Lang = { Lang.FR },
 ) {
+    private val t get() = Tr(language())
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private var session: StoredSession? = store.get(KEY)
@@ -122,7 +132,7 @@ class AccountApi(
         if (first != null && first.status != HttpStatusCode.Unauthorized) return first.orThrow()
         refresh()
         val retry = request(accessToken!!)
-        if (retry.status == HttpStatusCode.Unauthorized) { clear(); throw NotLoggedInException() }
+        if (retry.status == HttpStatusCode.Unauthorized) { clear(); throw NotLoggedInException(t(K.API_SESSION_EXPIRED)) }
         return retry.orThrow()
     }
 
@@ -132,9 +142,9 @@ class AccountApi(
      * entre-temps nous laisserait avec un jeton déjà consommé.
      */
     private suspend fun refresh() {
-        val s = session ?: throw NotLoggedInException()
+        val s = session ?: throw NotLoggedInException(t(K.API_SESSION_EXPIRED))
         val res = post("/auth/refresh", """{"refreshToken":${quote(s.refreshToken)}}""")
-        if (res.status == HttpStatusCode.Unauthorized) { clear(); throw NotLoggedInException() }
+        if (res.status == HttpStatusCode.Unauthorized) { clear(); throw NotLoggedInException(t(K.API_SESSION_EXPIRED)) }
         val tokens = json.decodeFromString<TokenPair>(res.orThrow().bodyAsText())
         save(s.copy(refreshToken = tokens.refreshToken), tokens.accessToken)
     }
@@ -153,7 +163,7 @@ class AccountApi(
     }
 
     private suspend fun post(path: String, body: String): HttpResponse =
-        client.post("$baseUrl$path") { jsonBody(body) }
+        client.post("$baseUrl$path") { lang(); jsonBody(body) }
 
     /**
      * Les erreurs du serveur suivent la RFC 9457 (Problem Details) : `detail` contient un message
@@ -165,14 +175,20 @@ class AccountApi(
             json.parseToJsonElement(bodyAsText()).jsonObject["detail"]?.jsonPrimitive?.content
         }.getOrNull()
         throw ApiException(status.value, detail ?: when (status.value) {
-            401 -> "Identifiants invalides"
-            429 -> "Trop d'essais, réessayez plus tard"
-            in 500..599 -> "Le serveur est indisponible, réessayez dans une minute"
-            else -> "Erreur ${status.value}"
+            401 -> t(K.API_INVALID_CREDENTIALS)
+            429 -> t(K.API_TOO_MANY_ATTEMPTS)
+            in 500..599 -> t(K.API_SERVER_UNAVAILABLE)
+            else -> t(K.API_HTTP_ERROR, status.value)
         })
     }
 
-    private fun HttpRequestBuilder.bearer(token: String) = header("Authorization", "Bearer $token")
+    private fun HttpRequestBuilder.bearer(token: String) {
+        header("Authorization", "Bearer $token")
+        lang()
+    }
+
+    /** Le serveur choisit la langue de ses messages et de ses e-mails d'après cet en-tête. */
+    private fun HttpRequestBuilder.lang() = header("Accept-Language", language().code)
 
     private fun HttpRequestBuilder.jsonBody(body: String) {
         contentType(ContentType.Application.Json)

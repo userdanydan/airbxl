@@ -14,7 +14,25 @@
     <script type="application/javascript" src="airbxl.js"></script>
 </head>
 <body>
-<div id="loading">Chargement…</div>
+<div id="loading">…</div>
+<script>
+    // Avant le chargement de l'appli (Wasm) : titre et message dans la langue choisie (réglages
+    // enregistrés) ou, au premier lancement, celle du navigateur. Mêmes règles que i18n.Lang.
+    (function () {
+        var texts = {
+            fr: ["Air Bruxelles", "Chargement…"],
+            nl: ["Brusselse Lucht", "Laden…"],
+            en: ["Brussels Air", "Loading…"]
+        };
+        var lang = null;
+        try { lang = JSON.parse(localStorage.getItem("airbxl.settings") || "{}").language; } catch (e) {}
+        if (!texts[lang]) lang = (navigator.language || "fr").slice(0, 2).toLowerCase();
+        if (!texts[lang]) lang = "en";
+        document.documentElement.lang = lang;
+        document.title = texts[lang][0];
+        document.getElementById("loading").textContent = texts[lang][1];
+    })();
+</script>
 <div id="composeApp"></div>
 </body>
 </html>

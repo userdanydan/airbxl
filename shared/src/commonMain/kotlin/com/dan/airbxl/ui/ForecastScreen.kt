@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dan.airbxl.AppController
+import com.dan.airbxl.i18n.K
 import com.dan.airbxl.localHour
 import com.dan.airbxl.logic.Advisor
 import com.dan.airbxl.logic.HourAdvice
@@ -43,7 +45,8 @@ private const val CHART_HOURS = 36
 
 @Composable
 fun ForecastScreen(c: AppController) {
-    val s = c.snapshot ?: run { Text("Pas encore de données."); return }
+    val t = LocalTr.current
+    val s = c.snapshot ?: run { Text(t(K.NOW_NO_DATA)); return }
     val forecast = c.forecast.take(CHART_HOURS)
     if (forecast.isEmpty()) return
     val planned = c.plan?.sessions?.map { it.startMs }?.toSet() ?: emptySet()
@@ -52,23 +55,11 @@ fun ForecastScreen(c: AppController) {
     }
 
     SectionCard(
-        "Qualité d'aération sur $CHART_HOURS h",
-        "Touchez une barre pour le détail. Triangle = aération planifiée.",
+        t(K.FORECAST_TITLE, CHART_HOURS),
+        t(K.FORECAST_SUBTITLE),
     ) {
         ScoreChart(forecast, planned, selected) { selected = it }
-        // Axe des heures : une étiquette toutes les 3 h
-        Row(Modifier.fillMaxWidth()) {
-            forecast.forEachIndexed { i, h ->
-                Text(
-                    if (i % 3 == 0) "${localHour(h.hour.timeMs, s.utcOffsetSeconds)}h" else "",
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
+        HourAxis(forecast, s.utcOffsetSeconds)
         Legend()
         ZoneSummary(forecast)
     }
@@ -133,13 +124,44 @@ private fun ScoreChart(
     }
 }
 
+/**
+ * Axe des heures sous le graphique. L'heure est au format de la langue (« 14:00 ») : trop large pour
+ * une seule barre. Chaque étiquette occupe donc [step] barres, avec le plus petit pas (3, 6 ou 12 h)
+ * qui laisse au moins [MIN_LABEL_WIDTH] par étiquette sur la largeur disponible (téléphone ou écran large).
+ */
+@Composable
+private fun HourAxis(forecast: List<HourAdvice>, offset: Int) {
+    val t = LocalTr.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val perHour = maxWidth / forecast.size
+        val step = listOf(3, 6, 12).firstOrNull { perHour * it >= MIN_LABEL_WIDTH } ?: 12
+        Row(Modifier.fillMaxWidth()) {
+            for (start in forecast.indices step step) {
+                val span = minOf(step, forecast.size - start)
+                Text(
+                    t.hour(localHour(forecast[start].hour.timeMs, offset)),
+                    Modifier.weight(span.toFloat()),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+/** Largeur minimale d'une étiquette d'heure (« 14:00 » en labelSmall + marge). */
+private val MIN_LABEL_WIDTH = 40.dp
+
 @Composable
 private fun Legend() {
+    val t = LocalTr.current
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Zone.entries.forEach { z ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).background(zoneColor(z), RoundedCornerShape(2.dp)))
-                Text(zoneLabel(z), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
+                Text(zoneLabel(z, t), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -148,11 +170,12 @@ private fun Legend() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ZoneSummary(forecast: List<HourAdvice>) {
+    val t = LocalTr.current
     val counts = Zone.entries.associateWith { z -> forecast.count { it.advice.zone == z } }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Zone.entries.forEach { z ->
             Text(
-                "${zoneLabel(z)} : ${counts.getValue(z)} h",
+                t(K.FORECAST_ZONE_COUNT, zoneLabel(z, t), counts.getValue(z)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -162,29 +185,29 @@ private fun ZoneSummary(forecast: List<HourAdvice>) {
 
 @Composable
 private fun HourDetail(h: HourAdvice, offset: Int, planned: Boolean) {
+    val t = LocalTr.current
     val a = h.advice
     val f = h.hour
     SectionCard(
-        "${dayAndTime(f.timeMs, nowMs(), offset)} — ${zoneLabel(a.zone)} (${a.score}/100)",
-        if (planned) "Aération planifiée à cette heure (~${a.suggestedMinutes} min)" else null,
+        t(K.FORECAST_HOUR_TITLE, dayAndTime(f.timeMs, nowMs(), offset, t), zoneLabel(a.zone, t), a.score),
+        if (planned) t(K.FORECAST_PLANNED, a.suggestedMinutes) else null,
     ) {
         Row(Modifier.fillMaxWidth()) {
-            Metric("Temp.", "${f.temperature.fmt1()}°", Modifier.weight(1f))
-            Metric("Humidité", "${f.humidity.roundToInt()} %", Modifier.weight(1f))
-            Metric("Pluie", "${f.precipitationProbability.roundToInt()} %", Modifier.weight(1f))
-            Metric("Vent", "${f.windSpeed.roundToInt()}", Modifier.weight(1f))
+            Metric(t(K.METRIC_TEMPERATURE_SHORT), "${t.num(f.temperature)}°", Modifier.weight(1f))
+            Metric(t(K.METRIC_HUMIDITY), t.percent(f.humidity), Modifier.weight(1f))
+            Metric(t(K.METRIC_RAIN), t.percent(f.precipitationProbability), Modifier.weight(1f))
+            Metric(t(K.METRIC_WIND), t.int(f.windSpeed.roundToInt()), Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth()) {
-            Metric("PM2.5", f.air.pm25?.roundToInt()?.toString() ?: "–", Modifier.weight(1f))
-            Metric("PM10", f.air.pm10?.roundToInt()?.toString() ?: "–", Modifier.weight(1f))
-            Metric("NO2", f.air.no2?.roundToInt()?.toString() ?: "–", Modifier.weight(1f))
-            Metric("O3", f.air.o3?.roundToInt()?.toString() ?: "–", Modifier.weight(1f))
+            Metric("PM2.5", f.air.pm25?.let { t.int(it.roundToInt()) } ?: "–", Modifier.weight(1f))
+            Metric("PM10", f.air.pm10?.let { t.int(it.roundToInt()) } ?: "–", Modifier.weight(1f))
+            Metric("NO2", f.air.no2?.let { t.int(it.roundToInt()) } ?: "–", Modifier.weight(1f))
+            Metric("O3", f.air.o3?.let { t.int(it.roundToInt()) } ?: "–", Modifier.weight(1f))
         }
         HorizontalDivider()
         AdviceDetails(a)
         Text(
-            "${weatherDescription(f.weatherCode)} · BelAQI ${a.belAqi} (${Advisor.belAqiLabels[a.belAqi]}). " +
-                "Air prévu : modèle CAMS (Copernicus) recalé sur la mesure IRCELINE à votre position.",
+            t(K.FORECAST_FOOTER, weatherDescription(f.weatherCode, t), a.belAqi, t("belaqi.${a.belAqi}")),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

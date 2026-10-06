@@ -17,6 +17,15 @@ Conseille quand ouvrir/fermer les fenêtres à Anderlecht. Fonctionnement et alg
 - Notifications : interface `Notifier` (pour l'instant `LoggingNotifier` ; Web Push à venir). Android : alertes locales WorkManager, pas de FCM.
 - Code et commentaires en français.
 
+## Langues de l'appli (FR / NL / EN)
+- **Tous les textes visibles** (écrans, raisons des conseils, plan, notifications, erreurs et e-mails du serveur) sont dans `i18n/messages_{fr,nl,en}.properties` (UTF-8, `{0}` = valeur insérée). Le code n'en contient aucun.
+- `:core:generateMessages` les compile en Kotlin (`K.*` = constantes des clés, `Tr` = traducteur). Le build **échoue** si une clé manque dans une langue ou si les `{n}` diffèrent du français. Ajouter un texte = ajouter la clé dans les 3 fichiers.
+- Usage : UI `val t = LocalTr.current; t(K.TAB_NOW)` ; logique `settings.tr` ; serveur `ApiError(status, K.SERVER_…)` traduit selon `Accept-Language`, notifications du cron dans `settings.language` de chaque utilisateur.
+- **Nombres, pourcentages, heures : jamais formatés à la main** (pas de `toString()`, `"$x %"`, `"${h}h"`). Toujours `t.num(x)`, `t.int(n)`, `t.percent(p)`, `t.clock(h, m)`, `t.hour(h)` : API Java (`java.text`/`java.time`) sur Android et serveur, `Intl` dans le navigateur, mêmes conventions CLDR (fr-BE « 21,5 » « 55 % » ; nl-BE « 21,5 » « 55% » ; en-GB « 21.5 » « 55% » ; « 07:05 » partout). Implémentations : `core/src/*/i18n/Formats.*.kt`.
+- Langue : `Settings.language` (« fr »/« nl »/« en »), initialisée à la langue du téléphone/navigateur (fr-* → fr, nl-* → nl, sinon en), changeable dans Réglages, synchronisée avec le compte.
+- Exceptions : nom de l'appli et canal de notification Android (`androidApp/src/main/res/values*/strings.xml`), titre de chargement web (`index.html`).
+- Néerlandais de Belgique (Leefmilieu Brussel : « verluchten ») ; `TranslationsTest` signale tout texte resté identique au français.
+
 ## Tests — pyramide
 | Niveau | Où | Outil | Commande |
 |---|---|---|---|
@@ -32,6 +41,7 @@ Conseille quand ouvrir/fermer les fenêtres à Anderlecht. Fonctionnement et alg
 - Bug corrigé → test de non-régression au niveau le plus bas qui le reproduit.
 - Intégration : seulement pour un nouvel appel réseau, un nouvel endpoint, une nouvelle requête SQL ou un nouveau chemin dans `AppController`/`TickService`. Pas de vrai réseau dans les tests.
 - Serveur : temps contrôlé par `MutableClock` (avancer l'horloge, jamais attendre) ; notifications/e-mails vérifiés via `RecordingNotifier`/`RecordingMailer`. Tests d'auth (`AuthApiTest`) : vrais jetons et vrai vérificateur. Autres tests : compte créé par `jdbc.createUser(uid)` et auth simulée avec `jwt().jwt { it.subject(uid) }`.
+- E2E : navigateur en `fr-BE` par défaut (`playwright.config.ts`) ; le test « langues » change la locale.
 - E2E formulaires Compose Web : champs = `getByRole('textbox').nth(i)` (sans nom), saisie `page.keyboard.type` ; la touche Entrée ne valide pas ; cliquer d'abord à côté puis sur le bouton (`submitLogin`). API simulée : répondre aussi au préflight CORS `OPTIONS`.
 - E2E : seulement pour un nouveau parcours utilisateur majeur. L'UI est un `<canvas>` mais Compose expose un arbre d'accessibilité : asserter avec `getByText`/`getByRole`, cliquer avec le helper `tap()` (le canvas intercepte les clics DOM). Pas de coordonnées en dur, pas de `waitForTimeout`. Signal « données chargées » : `localStorage` `airbxl.alert_state` (écrit avant l'affichage — ne suffit pas à garantir que l'UI est prête).
 - Ne pas tester : getters/data classes triviales, Composables purement visuels, code plateforme (`WebPlatform`, `Workers.kt`).

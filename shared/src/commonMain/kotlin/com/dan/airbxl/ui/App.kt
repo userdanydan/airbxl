@@ -22,7 +22,9 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -35,24 +37,28 @@ import androidx.compose.ui.unit.dp
 import com.dan.airbxl.AppController
 import com.dan.airbxl.PlatformServices
 import com.dan.airbxl.data.LOCATION_NAME
+import com.dan.airbxl.i18n.K
 
 @Composable
 fun App(platform: PlatformServices) {
     val scope = rememberCoroutineScope()
     val controller = remember { AppController(platform, scope) }
+    val language = controller.settings.language
+    LaunchedEffect(language) { controller.platform.languageChanged(language ?: "fr", controller.tr(K.APP_TITLE)) }
     DisposableEffect(controller) {
         controller.start()
         onDispose { }
     }
 
-    AirTheme {
+    CompositionLocalProvider(LocalTr provides controller.tr) { AirTheme {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
                     Header(controller)
                     var tab by remember { mutableIntStateOf(0) }
                     PrimaryTabRow(selectedTabIndex = tab) {
-                        listOf("Maintenant", "Prévisions", "Réglages").forEachIndexed { i, label ->
+                        val t = LocalTr.current
+                        listOf(t(K.TAB_NOW), t(K.TAB_FORECAST), t(K.TAB_SETTINGS)).forEachIndexed { i, label ->
                             Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
                         }
                     }
@@ -73,24 +79,25 @@ fun App(platform: PlatformServices) {
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable
 private fun Header(controller: AppController) {
+    val t = LocalTr.current
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Air Bruxelles", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(t(K.APP_TITLE), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                "$LOCATION_NAME · IRCELINE · Open-Meteo · ${controller.platform.name}",
+                t(K.APP_SUBTITLE, LOCATION_NAME, controller.platform.name),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        TextButton(onClick = controller::refreshAsync, enabled = !controller.loading) { Text("Actualiser") }
+        TextButton(onClick = controller::refreshAsync, enabled = !controller.loading) { Text(t(K.APP_REFRESH)) }
     }
 }
 

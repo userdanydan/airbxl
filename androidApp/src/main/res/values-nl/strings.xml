@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Seuls textes hors de i18n/messages_*.properties : Android les lit avant le lancement de l'appli
+     (nom sous l'icône, nom du canal dans les réglages système). Langue = celle du téléphone. -->
+<resources>
+    <string name="app_name">Brusselse Lucht</string>
+    <string name="channel_alerts_name">Meldingen ramen</string>
+    <string name="channel_alerts_description">Wanneer de ramen openen of sluiten</string>
+</resources>

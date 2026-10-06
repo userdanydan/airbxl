@@ -28,13 +28,13 @@ import com.dan.airbxl.AppController
 import com.dan.airbxl.data.LOCATION_NAME
 import com.dan.airbxl.data.Pollutant
 import com.dan.airbxl.formatTime
+import com.dan.airbxl.i18n.K
+import com.dan.airbxl.i18n.Tr
 import com.dan.airbxl.logic.Advice
 import com.dan.airbxl.logic.Advisor
 import com.dan.airbxl.logic.Zone
 import com.dan.airbxl.nowMs
 import kotlin.math.roundToInt
-
-fun Double.fmt1(): String = ((this * 10).roundToInt() / 10.0).toString()
 
 @Composable
 fun SectionCard(title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -63,10 +63,11 @@ fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun NowScreen(c: AppController) {
+    val t = LocalTr.current
     val s = c.snapshot
     val advice = c.advice
     if (s == null || advice == null) {
-        Text(if (c.loading) "Chargement des données…" else "Pas encore de données.")
+        Text(if (c.loading) t(K.NOW_LOADING) else t(K.NOW_NO_DATA))
         return
     }
     ZoneCard(c, advice)
@@ -84,12 +85,13 @@ fun ZoneDot(zone: Zone, size: Int = 12) {
 /** Liste des critères : ce qui empêche l'idéal, ou ce qui est réuni. */
 @Composable
 fun AdviceDetails(advice: Advice) {
+    val t = LocalTr.current
     if (advice.issues.isEmpty()) {
-        Text("Tous les critères de l'idéal sont réunis :", fontWeight = FontWeight.Medium)
+        Text(t(K.ADVICE_ALL_IDEAL), fontWeight = FontWeight.Medium)
         advice.positives.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
     } else {
         Text(
-            if (advice.zone == Zone.RED) "Pourquoi c'est à éviter :" else "Ce qui empêche l'idéal :",
+            if (advice.zone == Zone.RED) t(K.ADVICE_WHY_RED) else t(K.ADVICE_WHY_NOT_IDEAL),
             fontWeight = FontWeight.Medium,
         )
         advice.issues.forEach { issue ->
@@ -103,17 +105,18 @@ fun AdviceDetails(advice: Advice) {
 
 @Composable
 private fun ZoneCard(c: AppController, advice: Advice) {
+    val t = LocalTr.current
     val color = zoneColor(advice.zone)
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f)),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Maintenant", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(t(K.TAB_NOW), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ZoneDot(advice.zone, 14)
                 Text(
-                    zoneHeadline(advice.zone),
+                    zoneHeadline(advice.zone, t),
                     Modifier.padding(start = 10.dp).weight(1f),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
@@ -135,43 +138,45 @@ private fun ZoneCard(c: AppController, advice: Advice) {
 
 @Composable
 private fun WindowStateRow(c: AppController, advice: Advice) {
+    val t = LocalTr.current
     val openSince = c.alertState.windowsOpenSinceMs
     val offset = c.snapshot?.utcOffsetSeconds ?: 0
     if (openSince == null) {
         Button(onClick = { c.markWindowsOpened(advice.suggestedMinutes) }) {
-            Text("J'ouvre les fenêtres (~${advice.suggestedMinutes} min)")
+            Text(t(K.WINDOWS_OPEN_BUTTON, advice.suggestedMinutes))
         }
     } else {
         val minutes = ((nowMs() - openSince) / 60_000).toInt()
         Text(
-            "Fenêtres ouvertes depuis ${formatTime(openSince, offset)} ($minutes min)" +
-                (c.alertState.plannedCloseAtMs?.let { " · rappel de fermeture à ${formatTime(it, offset)}" } ?: ""),
+            t(K.WINDOWS_OPEN_SINCE, formatTime(openSince, offset, t), minutes) +
+                (c.alertState.plannedCloseAtMs?.let { " · " + t(K.WINDOWS_REMINDER_AT, formatTime(it, offset, t)) } ?: ""),
             style = MaterialTheme.typography.bodyMedium,
         )
         OutlinedButton(
             onClick = c::markWindowsClosed,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
-        ) { Text("J'ai fermé les fenêtres") }
+        ) { Text(t(K.WINDOWS_CLOSED_BUTTON)) }
     }
 }
 
-/** "Aujourd'hui 14h00", "Demain 7h00"… */
-fun dayAndTime(ms: Long, nowMs: Long, offset: Int): String {
-    fun day(t: Long) = (t / 1000 + offset).floorDiv(86_400L)
-    val prefix = when (day(ms) - day(nowMs)) {
-        0L -> "Aujourd'hui"
-        1L -> "Demain"
-        else -> "Après-demain"
+/** « Aujourd'hui 14h00 », « Morgen 7:00 »… (clés day.*). */
+fun dayAndTime(ms: Long, nowMs: Long, offset: Int, t: Tr): String {
+    fun day(at: Long) = (at / 1000 + offset).floorDiv(86_400L)
+    val key = when (day(ms) - day(nowMs)) {
+        0L -> K.DAY_TODAY
+        1L -> K.DAY_TOMORROW
+        else -> K.DAY_AFTER_TOMORROW
     }
-    return "$prefix ${formatTime(ms, offset)}"
+    return t(key, formatTime(ms, offset, t))
 }
 
-fun countdown(ms: Long, nowMs: Long): String {
+/** « dans 45 min », « over 2 u 05 »… (clés countdown.*). */
+fun countdown(ms: Long, nowMs: Long, t: Tr): String {
     val min = ((ms - nowMs) / 60_000).toInt()
     return when {
-        min <= 0 -> "maintenant"
-        min < 60 -> "dans $min min"
-        else -> "dans ${min / 60} h ${(min % 60).toString().padStart(2, '0')}"
+        min <= 0 -> t(K.COUNTDOWN_NOW)
+        min < 60 -> t(K.COUNTDOWN_MINUTES, min)
+        else -> t(K.COUNTDOWN_HOURS, min / 60, (min % 60).toString().padStart(2, '0'))
     }
 }
 
@@ -179,24 +184,25 @@ fun countdown(ms: Long, nowMs: Long): String {
 private fun PlanCard(c: AppController) {
     val s = c.snapshot ?: return
     val plan = c.plan ?: return
+    val t = LocalTr.current
     val now = nowMs()
-    SectionCard("Plan d'aération", "Objectif : 2 aérations par jour, à environ 12 h d'intervalle") {
+    SectionCard(t(K.PLAN_TITLE), t(K.PLAN_SUBTITLE)) {
         plan.sessions.forEach { session ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ZoneDot(session.zone, 12)
                 Column(Modifier.padding(start = 10.dp).weight(1f)) {
                     Text(
-                        "${dayAndTime(session.startMs, now, s.utcOffsetSeconds)} · ~${session.minutes} min",
+                        "${dayAndTime(session.startMs, now, s.utcOffsetSeconds, t)} · ~${session.minutes} min",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        zoneLabel(session.zone) + (session.slot.advice.issues.firstOrNull()?.let { " — ${it.text}" } ?: ""),
+                        zoneLabel(session.zone, t) + (session.slot.advice.issues.firstOrNull()?.let { " — ${it.text}" } ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(countdown(session.startMs, now), style = MaterialTheme.typography.labelLarge)
+                Text(countdown(session.startMs, now, t), style = MaterialTheme.typography.labelLarge)
             }
         }
         plan.notes.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
@@ -206,19 +212,20 @@ private fun PlanCard(c: AppController) {
 @Composable
 private fun AirCard(c: AppController) {
     val s = c.snapshot ?: return
+    val t = LocalTr.current
     val station = c.settings.stationId
     val measured = s.measuredAir(station)
     val air = s.airNow(station)
     val aqi = s.officialBelAqi(station) ?: Advisor.belAqi(air)
     val stationLabel = when {
-        station != null -> s.stations.firstOrNull { it.stationId == station }?.stationLabel ?: "station choisie"
-        s.usesInterpolation(station) -> "carte RIO-IFDM interpolée à votre position (comme BelAir)"
-        else -> "${s.stations.size} stations proches de $LOCATION_NAME (pondérées par distance)"
+        station != null -> s.stations.firstOrNull { it.stationId == station }?.stationLabel ?: t(K.AIR_SOURCE_STATION_CHOSEN)
+        s.usesInterpolation(station) -> t(K.AIR_SOURCE_INTERPOLATED)
+        else -> t(K.AIR_SOURCE_STATIONS, s.stations.size, LOCATION_NAME)
     }
     val ts = s.measured.values.mapNotNull { it.timestampFor(station) }.maxOrNull()
     SectionCard(
-        "Qualité de l'air",
-        "IRCELINE, $stationLabel" + (ts?.let { " · mesure de ${formatTime(it, s.utcOffsetSeconds)}" } ?: ""),
+        t(K.AIR_TITLE),
+        t(K.AIR_SOURCE, stationLabel) + (ts?.let { " · " + t(K.AIR_MEASURED_AT, formatTime(it, s.utcOffsetSeconds, t)) } ?: ""),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -226,7 +233,7 @@ private fun AirCard(c: AppController) {
             ) {
                 Text("BelAQI $aqi", color = belAqiTextColor(aqi), fontWeight = FontWeight.Bold)
             }
-            Text(Advisor.belAqiLabels[aqi], Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
+            Text(t("belaqi.$aqi"), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
         }
         Row(Modifier.fillMaxWidth()) {
             PollutantMetric(Pollutant.PM25, air.pm25, measured.pm25 != null, Modifier.weight(1f))
@@ -235,13 +242,13 @@ private fun AirCard(c: AppController) {
             PollutantMetric(Pollutant.O3, air.o3, measured.o3 != null, Modifier.weight(1f))
         }
         Text(
-            "µg/m³ · * = modèle CAMS (pas de mesure IRCELINE récente)",
+            t(K.AIR_UNITS_NOTE),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (c.settings.pollenAllergy) {
             s.pollenNow?.let { p ->
                 val level = Advisor.pollenLevel(p)
-                Text("Pollen : ${Advisor.pollenLabels[level]} (max ${p.max.roundToInt()} grains/m³)")
+                Text(t(K.AIR_POLLEN, t("pollen.level.$level"), t.int(p.max.roundToInt())))
             }
         }
     }
@@ -261,7 +268,7 @@ private fun PollutantMetric(p: Pollutant, value: Double?, measured: Boolean, mod
             )
         }
         Text(
-            (value?.roundToInt()?.toString() ?: "–") + if (measured) "" else "*",
+            (value?.let { LocalTr.current.int(it.roundToInt()) } ?: "–") + if (measured) "" else "*",
             style = MaterialTheme.typography.titleLarge,
         )
     }
@@ -271,19 +278,20 @@ private fun PollutantMetric(p: Pollutant, value: Double?, measured: Boolean, mod
 private fun WeatherCard(c: AppController, advice: Advice) {
     val s = c.snapshot ?: return
     val w = s.weather
-    SectionCard("Météo extérieure", "Open-Meteo, mise à jour ${formatTime(w.timeMs, s.utcOffsetSeconds)} (pas de 15 min)") {
+    val t = LocalTr.current
+    SectionCard(t(K.WEATHER_TITLE), t(K.WEATHER_SUBTITLE, formatTime(w.timeMs, s.utcOffsetSeconds, t))) {
         Row(Modifier.fillMaxWidth()) {
-            Metric("Température", "${w.temperature.fmt1()}°", Modifier.weight(1f))
-            Metric("Humidité", "${w.humidity.roundToInt()} %", Modifier.weight(1f))
-            Metric("Point de rosée", "${w.dewPoint.fmt1()}°", Modifier.weight(1f))
+            Metric(t(K.METRIC_TEMPERATURE), "${t.num(w.temperature)}°", Modifier.weight(1f))
+            Metric(t(K.METRIC_HUMIDITY), t.percent(w.humidity), Modifier.weight(1f))
+            Metric(t(K.METRIC_DEW_POINT), "${t.num(w.dewPoint)}°", Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth()) {
-            Metric("Ressenti", "${w.apparentTemperature.fmt1()}°", Modifier.weight(1f))
-            Metric("Vent", "${w.windSpeed.roundToInt()} km/h", Modifier.weight(1f))
-            Metric("Hum. absolue", "${advice.absoluteHumidityOut.fmt1()} g/m³", Modifier.weight(1f))
+            Metric(t(K.METRIC_FEELS_LIKE), "${t.num(w.apparentTemperature)}°", Modifier.weight(1f))
+            Metric(t(K.METRIC_WIND), "${t.int(w.windSpeed.roundToInt())} km/h", Modifier.weight(1f))
+            Metric(t(K.METRIC_ABS_HUMIDITY), "${t.num(advice.absoluteHumidityOut)} g/m³", Modifier.weight(1f))
         }
         Text(
-            weatherDescription(w.weatherCode) + if (w.precipitation > 0) " · ${w.precipitation.fmt1()} mm" else "",
+            weatherDescription(w.weatherCode, t) + if (w.precipitation > 0) " · ${t.num(w.precipitation)} mm" else "",
             style = MaterialTheme.typography.bodyMedium,
         )
     }
@@ -291,30 +299,30 @@ private fun WeatherCard(c: AppController, advice: Advice) {
 
 @Composable
 private fun IndoorCard(c: AppController, advice: Advice) {
+    val t = LocalTr.current
     val sensorIndoor = c.sensorIndoor
     val source = when {
-        c.settings.useDeviceSensors && sensorIndoor != null -> "capteurs du téléphone"
-        else -> "valeurs saisies dans Réglages"
+        c.settings.useDeviceSensors && sensorIndoor != null -> t(K.INDOOR_SOURCE_SENSORS)
+        else -> t(K.INDOOR_SOURCE_MANUAL)
     }
-    SectionCard("Intérieur", "Source : $source") {
+    SectionCard(t(K.INDOOR_TITLE), t(K.INDOOR_SOURCE, source)) {
         Row(Modifier.fillMaxWidth()) {
-            Metric("Température", "${c.indoor.temperature.fmt1()}°", Modifier.weight(1f))
-            Metric("Humidité", "${c.indoor.humidity.roundToInt()} %", Modifier.weight(1f))
-            Metric("Après aération", "${advice.indoorHumidityAfter.roundToInt()} %", Modifier.weight(1f))
+            Metric(t(K.METRIC_TEMPERATURE), "${t.num(c.indoor.temperature)}°", Modifier.weight(1f))
+            Metric(t(K.METRIC_HUMIDITY), t.percent(c.indoor.humidity), Modifier.weight(1f))
+            Metric(t(K.METRIC_AFTER_AIRING), t.percent(advice.indoorHumidityAfter), Modifier.weight(1f))
         }
         Text(
-            "Humidité absolue : dedans ${advice.absoluteHumidityIn.fmt1()} g/m³, dehors ${advice.absoluteHumidityOut.fmt1()} g/m³. " +
-                if (advice.absoluteHumidityOut < advice.absoluteHumidityIn) "Aérer fait baisser l'humidité intérieure."
-                else "Aérer fait entrer de l'humidité.",
+            t(K.INDOOR_ABS_HUMIDITY, t.num(advice.absoluteHumidityIn), t.num(advice.absoluteHumidityOut)) + " " +
+                if (advice.absoluteHumidityOut < advice.absoluteHumidityIn) t(K.INDOOR_AIRING_DRIES)
+                else t(K.INDOOR_AIRING_ADDS),
             style = MaterialTheme.typography.bodySmall,
         )
         c.sensor.pressure?.let {
-            Text("Baromètre du téléphone : ${it.roundToInt()} hPa", style = MaterialTheme.typography.bodySmall)
+            Text(t(K.INDOOR_BAROMETER, t.int(it.roundToInt())), style = MaterialTheme.typography.bodySmall)
         }
         if (sensorIndoor == null) {
             Text(
-                "Aucun capteur d'humidité/température ambiante détecté sur cet appareil : " +
-                    "réglez vos valeurs (hygromètre) dans l'onglet Réglages.",
+                t(K.INDOOR_NO_SENSOR),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -322,16 +330,17 @@ private fun IndoorCard(c: AppController, advice: Advice) {
     }
 }
 
-fun weatherDescription(code: Int): String = when (code) {
-    0 -> "Ciel dégagé"
-    1, 2 -> "Partiellement nuageux"
-    3 -> "Couvert"
-    45, 48 -> "Brouillard"
-    in 51..57 -> "Bruine"
-    in 61..67 -> "Pluie"
-    in 71..77 -> "Neige"
-    in 80..82 -> "Averses"
-    85, 86 -> "Averses de neige"
-    in 95..99 -> "Orage"
+/** Codes météo WMO d'Open-Meteo → description (clés weather.*). */
+fun weatherDescription(code: Int, t: Tr): String = when (code) {
+    0 -> t(K.WEATHER_CLEAR)
+    1, 2 -> t(K.WEATHER_PARTLY_CLOUDY)
+    3 -> t(K.WEATHER_OVERCAST)
+    45, 48 -> t(K.WEATHER_FOG)
+    in 51..57 -> t(K.WEATHER_DRIZZLE)
+    in 61..67 -> t(K.WEATHER_RAIN)
+    in 71..77 -> t(K.WEATHER_SNOW)
+    in 80..82 -> t(K.WEATHER_SHOWERS)
+    85, 86 -> t(K.WEATHER_SNOW_SHOWERS)
+    in 95..99 -> t(K.WEATHER_THUNDERSTORM)
     else -> "—"
 }

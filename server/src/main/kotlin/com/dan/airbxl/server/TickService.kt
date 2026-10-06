@@ -3,6 +3,7 @@ package com.dan.airbxl.server
 import com.dan.airbxl.data.AirRepository
 import com.dan.airbxl.data.Snapshot
 import com.dan.airbxl.formatTime
+import com.dan.airbxl.i18n.tr
 import com.dan.airbxl.logic.Advisor
 import com.dan.airbxl.logic.AlertEngine
 import com.dan.airbxl.logic.AlertMessage
@@ -65,13 +66,13 @@ class TickService(
         )
         var (state, messages) = AlertEngine.evaluate(
             Advisor.now(snapshot, indoor, settings), plan, settings, previous, now,
-        ) { formatTime(it, snapshot.utcOffsetSeconds) }
+        ) { formatTime(it, snapshot.utcOffsetSeconds, settings.tr) } // langue de l'utilisateur
 
         // Rappel de fermeture échu (même règle que AirChecker.fireCloseReminderIfDue).
         val closeAt = state.plannedCloseAtMs
         if (closeAt != null && now >= closeAt - 60_000L) {
             state = state.copy(plannedCloseAtMs = null)
-            if (settings.closeReminder) messages = messages + AlertEngine.closeReminderMessage()
+            if (settings.closeReminder) messages = messages + AlertEngine.closeReminderMessage(settings.tr)
         }
         store.saveAlertState(uid, state)
         return messages

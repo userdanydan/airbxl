@@ -1,5 +1,6 @@
 package com.dan.airbxl.server
 
+import com.dan.airbxl.i18n.K
 import com.dan.airbxl.logic.AlertState
 import com.dan.airbxl.logic.Settings
 import org.springframework.http.HttpStatus
@@ -40,7 +41,7 @@ class MeController(private val store: UserStore, private val clock: Clock) {
     @PutMapping("/settings")
     fun saveSettings(@AuthenticationPrincipal jwt: Jwt, @RequestBody settings: Settings): Settings {
         if (settings.wakeStartHour !in 0..23 || settings.wakeEndHour !in 0..23) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Heures de réveil hors de 0..23")
+            throw ApiError(HttpStatus.BAD_REQUEST, K.SERVER_WAKE_HOURS_INVALID)
         }
         store.saveSettings(jwt.uid(), settings)
         return settings
@@ -50,7 +51,7 @@ class MeController(private val store: UserStore, private val clock: Clock) {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun subscribe(@AuthenticationPrincipal jwt: Jwt, @RequestBody req: PushSubscriptionRequest) {
         if (req.endpoint.isBlank() || (req.kind == PushKind.WEB_PUSH && (req.p256dh.isNullOrBlank() || req.auth.isNullOrBlank()))) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Abonnement incomplet")
+            throw ApiError(HttpStatus.BAD_REQUEST, K.SERVER_SUBSCRIPTION_INCOMPLETE)
         }
         store.saveSubscription(PushSubscription(jwt.uid(), req.kind, req.endpoint, req.p256dh, req.auth))
     }

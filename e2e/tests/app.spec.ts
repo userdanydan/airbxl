@@ -127,3 +127,32 @@ test('connexion au compte depuis les réglages', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('airbxl.settings') ?? '{}').targetTemperature)).toBe(18);
   expect(errors).toEqual([]);
 });
+
+test.describe('langues', () => {
+  test.use({ locale: 'nl-BE' });
+
+  test('démarre dans la langue du navigateur et se change dans les réglages', async ({ page }) => {
+    const { errors } = await openApp(page);
+    await expect(page.getByRole('button', { name: 'Instellingen' })).toBeVisible();
+    await expect(page.getByText('Te vermijden: hou de ramen dicht')).toBeVisible();
+    expect(await page.title()).toBe('Brusselse Lucht');
+
+    // Conventions de nombres et d'heures via l'API Intl du navigateur (virgule décimale en néerlandais).
+    await expect(page.getByText(/Vandaag 16:00/)).toBeVisible();
+    await tap(page.getByRole('button', { name: 'Instellingen' }));
+    // Valeurs plus bas dans la page (hors écran) : on vérifie leur présence, et l'absence du format anglais.
+    await expect(page.getByText('21,0°', { exact: true }).first()).toBeAttached();
+    await expect(page.getByText('55%', { exact: true }).first()).toBeAttached();
+    await expect(page.getByText('21.0°', { exact: true })).toHaveCount(0);
+    await tap(page.getByRole('button', { name: 'English' }));
+    await expect(page.getByText('21.0°', { exact: true }).first()).toBeAttached();
+    await expect(page.getByText('21,0°', { exact: true })).toHaveCount(0);
+
+    await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('airbxl.settings') ?? '{}').language)).toBe('en');
+    await expect.poll(() => page.title()).toBe('Brussels Air');
+    await tap(page.getByRole('button', { name: 'Now' }));
+    await expect(page.getByText('Avoid: keep the windows closed')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});

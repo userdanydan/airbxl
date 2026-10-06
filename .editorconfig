@@ -1,0 +1,9 @@
+# Les traductions (i18n/messages_*.properties) sont en UTF-8. Sans cette règle, IntelliJ ouvre les
+# .properties en ISO-8859-1 et abîmerait les accents (é, ë…) à la première modification.
+root = true
+
+[*]
+charset = utf-8
+
+[*.properties]
+charset = utf-8

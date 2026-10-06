@@ -107,4 +107,17 @@ class TickTest(
         tick().andExpect(jsonPath("$.users").value(1)).andExpect(jsonPath("$.removedSubscriptions").value(1))
         assertTrue(store.subscriptions("alice").isEmpty())
     }
+
+    @Test
+    fun `notifications du cron dans la langue de chaque utilisateur`() {
+        subscribed("anna", AlertState(lastZone = Zone.BLUE, windowsOpenSinceMs = FIXTURE_NOW_MS - hour))
+        store.saveSettings("anna", com.dan.airbxl.logic.Settings(language = "nl"))
+        subscribed("tom", AlertState(lastZone = Zone.BLUE, windowsOpenSinceMs = FIXTURE_NOW_MS - hour))
+        store.saveSettings("tom", com.dan.airbxl.logic.Settings(language = "en"))
+
+        tick().andExpect(status().isOk)
+
+        val titles = notifier.sent.associate { (sub, msg) -> sub.uid to msg.title }
+        assertEquals(mapOf("anna" to "Sluit de ramen", "tom" to "Close the windows"), titles)
+    }
 }

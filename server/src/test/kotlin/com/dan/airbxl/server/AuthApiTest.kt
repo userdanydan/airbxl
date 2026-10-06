@@ -153,4 +153,22 @@ class AuthApiTest(
         postJson("/auth/password-reset/confirm", """{"token":"$token","newPassword":"nouveau-mot-de-passe"}""")
             .andExpect(status().isBadRequest)
     }
+
+    @Test
+    fun `erreurs et e-mails dans la langue de l'appli (Accept-Language)`() {
+        register()
+        mvc.perform(post("/auth/register").header("Accept-Language", "nl").contentType("application/json")
+            .content("""{"email":"dan@example.be","password":"$pwd"}"""))
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.detail").value("Er bestaat al een account met dit adres"))
+        mvc.perform(post("/auth/login").header("Accept-Language", "en-GB,en;q=0.9").contentType("application/json")
+            .content("""{"email":"dan@example.be","password":"faux-mot-de-passe"}"""))
+            .andExpect(jsonPath("$.detail").value("Invalid email or password"))
+
+        mvc.perform(post("/auth/password-reset/request").header("Accept-Language", "en").contentType("application/json")
+            .content("""{"email":"dan@example.be"}"""))
+        val mail = mailer.sent.single()
+        assertEquals("AirBXL: password reset", mail.subject)
+        assertTrue(mail.body.startsWith("To choose a new password"), mail.body)
+    }
 }

@@ -5,6 +5,8 @@ import com.dan.airbxl.data.HourForecast
 import com.dan.airbxl.data.Pollen
 import com.dan.airbxl.data.Pollutant
 import com.dan.airbxl.data.Snapshot
+import com.dan.airbxl.i18n.K
+import com.dan.airbxl.i18n.tr
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
@@ -15,7 +17,7 @@ import kotlin.math.roundToInt
  */
 enum class Zone { BLUE, YELLOW, RED }
 
-/** Un critère non rempli, et la zone (jaune ou rouge) qu'il impose. */
+/** Un critère non rempli, et la zone (jaune ou rouge) qu'il impose. [text] est dans la langue des réglages. */
 data class Issue(val text: String, val zone: Zone)
 
 /** Conditions intérieures (capteur du téléphone ou saisie manuelle). */
@@ -82,11 +84,6 @@ object Advisor {
         Pollutant.O3 to doubleArrayOf(25.0, 50.0, 70.0, 120.0, 160.0, 180.0, 240.0, 280.0, 320.0),
     )
 
-    val belAqiLabels = listOf(
-        "", "Excellent", "Très bon", "Bon", "Assez bon", "Moyen",
-        "Médiocre", "Très médiocre", "Mauvais", "Très mauvais", "Exécrable",
-    )
-
     fun subIndex(p: Pollutant, value: Double?): Int? {
         if (value == null) return null
         val t = thresholds.getValue(p)
@@ -119,7 +116,13 @@ object Advisor {
         Pollutant.O3 -> o3
     }
 
+    /**
+     * Les textes des raisons sont rédigés dans la langue des réglages ([Settings.language]) :
+     * le même conseil part tel quel dans l'appli et dans les notifications du serveur.
+     */
     fun evaluate(out: OutdoorConditions, indoor: Indoor, settings: Settings): Advice {
+        val t = settings.tr
+        fun label(aqi: Int) = t("belaqi.$aqi")
         val issues = mutableListOf<Issue>()
         val positives = mutableListOf<String>()
         fun yellow(text: String) { issues += Issue(text, Zone.YELLOW) }
@@ -128,17 +131,17 @@ object Advisor {
         // 1. Qualité de l'air : indice global + chaque polluant
         val aqi = out.officialBelAqi ?: belAqi(out.air)
         when {
-            aqi > 5 -> red("Indice BelAQI $aqi (${belAqiLabels[aqi]})")
-            aqi > 3 -> yellow("Indice BelAQI $aqi (${belAqiLabels[aqi]}) — idéal : 3 ou moins")
-            else -> positives += "Air ${belAqiLabels[aqi].lowercase()} (BelAQI $aqi)"
+            aqi > 5 -> red(t(K.ADVICE_BELAQI_TOO_HIGH, aqi, label(aqi)))
+            aqi > 3 -> yellow(t(K.ADVICE_BELAQI_NOT_IDEAL, aqi, label(aqi)))
+            else -> positives += t(K.ADVICE_BELAQI_GOOD, aqi, label(aqi).lowercase())
         }
         var load = 0.0
         for ((p, limit) in limits) {
             val v = out.air.valueOf(p) ?: continue
             load = maxOf(load, v / limit.blue)
             when {
-                v > limit.yellow -> red("${p.label} ${v.roundToInt()} µg/m³ (max acceptable ${limit.yellow.roundToInt()})")
-                v > limit.blue -> yellow("${p.label} ${v.roundToInt()} µg/m³ (idéal ≤ ${limit.blue.roundToInt()})")
+                v > limit.yellow -> red(t(K.ADVICE_POLLUTANT_TOO_HIGH, p.label, t.int(v.roundToInt()), t.int(limit.yellow.roundToInt())))
+                v > limit.blue -> yellow(t(K.ADVICE_POLLUTANT_NOT_IDEAL, p.label, t.int(v.roundToInt()), t.int(limit.blue.roundToInt())))
             }
         }
 
@@ -147,13 +150,13 @@ object Advisor {
         val ahIn = absoluteHumidity(indoor.temperature, indoor.humidity)
         val rhAfter = relativeHumidityAt(out.temperature, out.humidity, indoor.temperature)
         when {
-            rhAfter > 70 -> red("L'air entrant ferait monter l'humidité intérieure à ~${rhAfter.roundToInt()} %")
+            rhAfter > 70 -> red(t(K.ADVICE_HUMIDITY_TOO_HIGH_AFTER, t.percent(rhAfter)))
             indoor.humidity > 60 && rhAfter >= indoor.humidity - 3 ->
-                yellow("N'assècherait pas l'intérieur humide (${indoor.humidity.roundToInt()} % → ~${rhAfter.roundToInt()} %)")
-            rhAfter > 60 -> yellow("Air entrant un peu humide (~${rhAfter.roundToInt()} % une fois réchauffé)")
-            rhAfter < 30 -> yellow("Air entrant très sec (~${rhAfter.roundToInt()} % une fois réchauffé)")
-            indoor.humidity > 60 -> positives += "Assèche l'intérieur humide (${indoor.humidity.roundToInt()} % → ~${rhAfter.roundToInt()} %)"
-            else -> positives += "Humidité après aération ~${rhAfter.roundToInt()} % (cible 40–60 %)"
+                yellow(t(K.ADVICE_HUMIDITY_WOULD_NOT_DRY, t.percent(indoor.humidity), t.percent(rhAfter)))
+            rhAfter > 60 -> yellow(t(K.ADVICE_HUMIDITY_SLIGHTLY_HUMID, t.percent(rhAfter)))
+            rhAfter < 30 -> yellow(t(K.ADVICE_HUMIDITY_VERY_DRY, t.percent(rhAfter)))
+            indoor.humidity > 60 -> positives += t(K.ADVICE_HUMIDITY_DRIES, t.percent(indoor.humidity), t.percent(rhAfter))
+            else -> positives += t(K.ADVICE_HUMIDITY_OK, t.percent(rhAfter))
         }
 
         // 3. Température
@@ -161,29 +164,29 @@ object Advisor {
         val tIn = indoor.temperature
         val target = settings.targetTemperature
         when {
-            tOut > target && tOut > tIn + 3 -> red("Plus chaud dehors (${fmt(tOut)}°) que dedans (${fmt(tIn)}°)")
-            tOut > target + 1 && tOut > tIn -> yellow("Un peu plus chaud dehors (${fmt(tOut)}°) que dedans")
-            tOut < -5 -> yellow("Très froid (${fmt(tOut)}°) : aération éclair uniquement")
-            tIn > target + 2 && tOut < tIn - 2 -> positives += "Rafraîchit le logement (${fmt(tOut)}° dehors)"
+            tOut > target && tOut > tIn + 3 -> red(t(K.ADVICE_TEMP_HOTTER, t.num(tOut), t.num(tIn)))
+            tOut > target + 1 && tOut > tIn -> yellow(t(K.ADVICE_TEMP_SLIGHTLY_HOTTER, t.num(tOut)))
+            tOut < -5 -> yellow(t(K.ADVICE_TEMP_VERY_COLD, t.num(tOut)))
+            tIn > target + 2 && tOut < tIn - 2 -> positives += t(K.ADVICE_TEMP_COOLS, t.num(tOut))
             else -> Unit
         }
 
         // 4. Météo
         when {
             out.precipitation > 0.2 || out.precipitationProbability >= 50 ->
-                red("Pluie (${out.precipitationProbability.roundToInt()} % de risque)")
+                red(t(K.ADVICE_RAIN, t.percent(out.precipitationProbability)))
             out.precipitation > 0 || out.precipitationProbability >= 20 ->
-                yellow("Risque d'averse (${out.precipitationProbability.roundToInt()} %)")
+                yellow(t(K.ADVICE_SHOWER, t.percent(out.precipitationProbability)))
         }
         when {
-            out.windSpeed > 50 -> red("Vent très fort (${out.windSpeed.roundToInt()} km/h)")
-            out.windSpeed > 30 -> yellow("Vent soutenu (${out.windSpeed.roundToInt()} km/h)")
+            out.windSpeed > 50 -> red(t(K.ADVICE_WIND_VERY_STRONG, t.int(out.windSpeed.roundToInt())))
+            out.windSpeed > 30 -> yellow(t(K.ADVICE_WIND_STRONG, t.int(out.windSpeed.roundToInt())))
         }
 
         // 5. Pollen (si allergie)
         if (settings.pollenAllergy && out.pollen != null) {
             val level = pollenLevel(out.pollen)
-            val text = "Pollen ${pollenLabels[level].lowercase()} (${dominantPollen(out.pollen)})"
+            val text = t(K.ADVICE_POLLEN, t("pollen.level.$level").lowercase(), t("pollen.species.${dominantPollen(out.pollen)}"))
             if (level >= 2) red(text) else if (level == 1) yellow(text)
         }
 
@@ -233,8 +236,7 @@ object Advisor {
         }
     }
 
-    val pollenLabels = listOf("Faible", "Modéré", "Élevé", "Très élevé")
-
+    /** Niveau 0 à 3 (libellés : clés pollen.level.0 à 3). */
     fun pollenLevel(p: Pollen): Int {
         // grains/m³ — échelles indicatives (arbres ≠ graminées/herbacées)
         val tree = maxOf(p.alder, p.birch)
@@ -244,10 +246,9 @@ object Advisor {
         return maxOf(treeLevel, herbLevel)
     }
 
-    private fun dominantPollen(p: Pollen): String = listOf(
-        "aulne" to p.alder, "bouleau" to p.birch, "graminées" to p.grass,
-        "armoise" to p.mugwort, "ambroisie" to p.ragweed,
-    ).maxBy { it.second }.first
+    /** Index de l'espèce dominante, clés pollen.species.0 à 4 : aulne, bouleau, graminées, armoise, ambroisie. */
+    private fun dominantPollen(p: Pollen): Int =
+        listOf(p.alder, p.birch, p.grass, p.mugwort, p.ragweed).withIndex().maxBy { it.value }.index
 
     fun forHour(h: HourForecast, indoor: Indoor, settings: Settings): Advice = evaluate(
         OutdoorConditions(
@@ -291,5 +292,4 @@ object Advisor {
         }
     }
 
-    private fun fmt(d: Double) = ((d * 10).roundToInt() / 10.0).toString()
 }

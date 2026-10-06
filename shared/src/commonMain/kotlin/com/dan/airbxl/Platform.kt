@@ -18,6 +18,9 @@ data class SensorReading(
 /** Services fournis par chaque plateforme (Android / Web). */
 interface PlatformServices {
     val name: String
+
+    /** Langue du téléphone / navigateur (« nl-BE », « fr »…), pour choisir la langue au premier lancement. */
+    val languageTag: String
     val store: KeyValueStore
 
     /** Flux des capteurs d'ambiance ; émet SensorReading() vide si aucun capteur. */
@@ -41,4 +44,7 @@ interface PlatformServices {
      * fois. Web : fragment `#reset=<jeton>` de l'URL envoyée par e-mail. Android : pas de lien (null).
      */
     fun consumeResetToken(): String? = null
+
+    /** La langue de l'appli a changé (web : titre de l'onglet et attribut lang de la page). */
+    fun languageChanged(code: String, appTitle: String) = Unit
 }

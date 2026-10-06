@@ -43,6 +43,8 @@ class AndroidPlatform(
 
     override val name = "Android"
 
+    override val languageTag: String = java.util.Locale.getDefault().toLanguageTag()
+
     override val store = object : KeyValueStore {
         override fun get(key: String): String? = prefs.getString(key, null)
         override fun put(key: String, value: String) = prefs.edit().putString(key, value).apply()
@@ -131,15 +133,16 @@ class AndroidPlatform(
     companion object {
         const val CHANNEL_ID = "window_alerts"
 
+        /**
+         * Créé ou mis à jour à chaque fois : Android garde l'importance choisie par l'utilisateur mais
+         * met à jour le nom et la description, qui suivent ainsi la langue du téléphone (res/values-*).
+         */
         fun ensureChannel(ctx: Context) {
-            val nm = ctx.getSystemService(NotificationManager::class.java)
-            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-                nm.createNotificationChannel(
-                    NotificationChannel(CHANNEL_ID, "Alertes fenêtres", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                        description = "Quand ouvrir ou fermer les fenêtres"
-                    }
-                )
-            }
+            ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID, ctx.getString(R.string.channel_alerts_name), NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply { description = ctx.getString(R.string.channel_alerts_description) }
+            )
         }
     }
 }

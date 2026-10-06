@@ -3,6 +3,8 @@ package com.dan.airbxl
 import com.dan.airbxl.data.MeasuredPollutant
 import com.dan.airbxl.data.Pollutant
 import com.dan.airbxl.data.StationReading
+import com.dan.airbxl.i18n.Lang
+import com.dan.airbxl.i18n.Tr
 import com.dan.airbxl.logic.AlertState
 import com.dan.airbxl.logic.KeyValueStore
 import com.dan.airbxl.logic.Settings
@@ -47,8 +49,9 @@ class SettingsAndStationsTest {
     fun timeFormattingUsesLocalOffset() {
         val ms = 1_791_194_400_000L // 10:00 UTC
         assertEquals(12, localHour(ms, 7200))
-        assertEquals("12h00", formatTime(ms, 7200))
-        assertEquals("10h05", formatTime(ms + 5 * 60_000, 0))
+        assertEquals("12:00", formatTime(ms, 7200, Tr(Lang.FR)))
+        assertEquals("10:05", formatTime(ms + 5 * 60_000, 0, Tr(Lang.FR)))
+        assertEquals("10:05", formatTime(ms + 5 * 60_000, 0, Tr(Lang.NL)))
     }
 
     @Test

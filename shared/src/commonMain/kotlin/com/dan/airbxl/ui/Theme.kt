@@ -7,6 +7,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.dan.airbxl.logic.AlertEngine
+import com.dan.airbxl.i18n.Tr
 import com.dan.airbxl.logic.Zone
 
 private val Light = lightColorScheme(
@@ -41,13 +42,11 @@ fun zoneColor(z: Zone): Color {
     }
 }
 
-fun zoneLabel(z: Zone) = AlertEngine.zoneName(z)
+/** « Idéal », « Acceptable », « À éviter » (clés zone.*). */
+fun zoneLabel(z: Zone, t: Tr) = AlertEngine.zoneName(z, t)
 
-fun zoneHeadline(z: Zone) = when (z) {
-    Zone.BLUE -> "Air idéal : aérez"
-    Zone.YELLOW -> "Air acceptable"
-    Zone.RED -> "À éviter : gardez fermé"
-}
+/** Titre de la carte « Maintenant » (clés zone.headline.*). */
+fun zoneHeadline(z: Zone, t: Tr) = t("zone.headline.${z.name.lowercase()}")
 
 /** Palette officielle BelAQI (IRCELINE), niveaux 1 à 10. */
 fun belAqiColor(level: Int): Color = when (level) {

@@ -23,6 +23,12 @@ data class Settings(
     val pollenAllergy: Boolean = false,
     /** Station IRCELINE de référence (null = carte interpolée à la position). */
     val stationId: Int? = null,
+    /**
+     * Langue de l'appli et des notifications : « fr », « nl » ou « en » (voir i18n.Lang).
+     * null = réglages enregistrés avant les traductions (→ français) ; au premier lancement,
+     * l'appli la remplit avec la langue du téléphone ou du navigateur.
+     */
+    val language: String? = null,
 )
 
 /** État persistant pour les alertes (partagé entre l'appli et la tâche de fond). */

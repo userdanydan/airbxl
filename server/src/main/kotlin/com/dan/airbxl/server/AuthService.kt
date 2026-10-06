@@ -1,5 +1,8 @@
 package com.dan.airbxl.server
 
+import com.dan.airbxl.i18n.K
+import com.dan.airbxl.i18n.Lang
+import com.dan.airbxl.i18n.Tr
 import org.springframework.http.HttpStatus
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
@@ -33,22 +36,21 @@ class AuthService(
     /** Hash d'un mot de passe aléatoire, pour égaliser le temps de réponse des e-mails inconnus. */
     private val dummyHash: String by lazy { passwords.encode(UUID.randomUUID().toString())!! }
 
-    private fun badRequest(msg: String) = ResponseStatusException(HttpStatus.BAD_REQUEST, msg)
-    private fun unauthorized() = ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identifiants invalides")
+    private fun unauthorized() = ApiError(HttpStatus.UNAUTHORIZED, K.API_INVALID_CREDENTIALS)
 
     private fun checkPassword(password: String) {
         if (password.length !in MIN_PASSWORD..MAX_PASSWORD) {
-            throw badRequest("Le mot de passe doit faire entre $MIN_PASSWORD et $MAX_PASSWORD caractères")
+            throw ApiError(HttpStatus.BAD_REQUEST, K.SERVER_PASSWORD_LENGTH, MIN_PASSWORD, MAX_PASSWORD)
         }
     }
 
     @Transactional
     fun register(email: String, password: String): TokenPair {
         val normalized = email.trim()
-        if (!EMAIL.matches(normalized) || normalized.length > 254) throw badRequest("Adresse e-mail invalide")
+        if (!EMAIL.matches(normalized) || normalized.length > 254) throw ApiError(HttpStatus.BAD_REQUEST, K.SERVER_EMAIL_INVALID)
         checkPassword(password)
         val uid = accounts.create(normalized, passwords.encode(password)!!)
-            ?: throw ResponseStatusException(HttpStatus.CONFLICT, "Un compte existe déjà avec cette adresse")
+            ?: throw ApiError(HttpStatus.CONFLICT, K.SERVER_EMAIL_TAKEN)
         return issue(uid, UUID.randomUUID())
     }
 
@@ -62,7 +64,7 @@ class AuthService(
         }
         val now = clock.instant()
         if (account.lockedUntil?.isAfter(now) == true) {
-            throw ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Trop d'essais, réessayez dans 15 minutes")
+            throw ApiError(HttpStatus.TOO_MANY_REQUESTS, K.SERVER_TOO_MANY_ATTEMPTS)
         }
         if (!passwords.matches(password, account.passwordHash)) {
             accounts.recordFailedLogin(account.uid, LOCK_AFTER_FAILURES, now.plus(LOCK_DURATION))
@@ -94,16 +96,13 @@ class AuthService(
 
     /** Toujours silencieux pour l'appelant : on ne révèle pas si l'adresse a un compte. */
     @Transactional
-    fun requestPasswordReset(email: String) {
+    fun requestPasswordReset(email: String, lang: Lang = Lang.FR) {
         val account = accounts.byEmail(email.trim()) ?: return
         val token = tokens.opaqueToken()
         accounts.savePasswordResetToken(tokens.hash(token), account.uid, clock.instant().plus(RESET_TTL))
-        mailer.send(
-            account.email,
-            "AirBXL : réinitialisation du mot de passe",
-            "Pour choisir un nouveau mot de passe, ouvrez ce lien (valable 1 heure) :\n" +
-                "${props.webBaseUrl}/#reset=$token\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez ce message.",
-        )
+        // E-mail dans la langue de l'appli qui fait la demande (clés email.reset.*).
+        val t = Tr(lang)
+        mailer.send(account.email, t(K.EMAIL_RESET_SUBJECT), t(K.EMAIL_RESET_BODY, "${props.webBaseUrl}/#reset=$token"))
     }
 
     /** Nouveau mot de passe ⇒ toutes les sessions existantes sont fermées. */
@@ -112,7 +111,7 @@ class AuthService(
         checkPassword(newPassword)
         val now = clock.instant()
         val uid = accounts.consumePasswordResetToken(tokens.hash(token), now)
-            ?: throw badRequest("Lien invalide ou expiré")
+            ?: throw ApiError(HttpStatus.BAD_REQUEST, K.SERVER_RESET_LINK_INVALID)
         accounts.updatePassword(uid, passwords.encode(newPassword)!!)
         accounts.revokeAllRefreshTokens(uid, now)
     }

@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.dan.airbxl.AppController
+import com.dan.airbxl.i18n.K
 
 /**
  * Carte « Compte » des réglages. Le compte est facultatif : il sert à retrouver ses réglages sur
@@ -31,11 +32,12 @@ import com.dan.airbxl.AppController
  */
 @Composable
 fun AccountSection(c: AppController) {
+    val t = LocalTr.current
     val email = c.accountEmail
     when {
         c.resetToken != null -> NewPasswordForm(c)
-        email != null -> SectionCard("Compte", "Vos réglages sont synchronisés sur tous vos appareils.") {
-            Text("Connecté : $email")
+        email != null -> SectionCard(t(K.ACCOUNT_TITLE), t(K.ACCOUNT_SUBTITLE_LOGGED_IN)) {
+            Text(t(K.ACCOUNT_LOGGED_IN_AS, email))
             LoggedInActions(c)
             AccountMessage(c)
         }
@@ -52,15 +54,16 @@ private fun LoginForm(c: AppController) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     val ready = email.contains('@') && password.length >= MIN_PASSWORD && !c.accountBusy
+    val t = LocalTr.current
 
-    SectionCard("Compte", "Facultatif : retrouvez vos réglages sur votre téléphone et votre ordinateur.") {
+    SectionCard(t(K.ACCOUNT_TITLE), t(K.ACCOUNT_SUBTITLE_LOGGED_OUT)) {
         OutlinedTextField(
-            value = email, onValueChange = { email = it.trim() }, label = { Text("Adresse e-mail") },
+            value = email, onValueChange = { email = it.trim() }, label = { Text(t(K.ACCOUNT_EMAIL)) },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
         )
         OutlinedTextField(
-            value = password, onValueChange = { password = it }, label = { Text("Mot de passe ($MIN_PASSWORD caractères min.)") },
+            value = password, onValueChange = { password = it }, label = { Text(t(K.ACCOUNT_PASSWORD, MIN_PASSWORD)) },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
             visualTransformation = PasswordVisualTransformation(),
             // Touche « OK » du clavier Android = se connecter. (Sur Compose Web, la touche Entrée ne
@@ -69,10 +72,10 @@ private fun LoginForm(c: AppController) {
             keyboardActions = KeyboardActions(onDone = { if (ready) c.login(email, password) }),
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { c.login(email, password) }, enabled = ready) { Text("Se connecter") }
-            OutlinedButton(onClick = { c.register(email, password) }, enabled = ready) { Text("Créer un compte") }
+            Button(onClick = { c.login(email, password) }, enabled = ready) { Text(t(K.ACCOUNT_LOGIN)) }
+            OutlinedButton(onClick = { c.register(email, password) }, enabled = ready) { Text(t(K.ACCOUNT_REGISTER)) }
             TextButton(onClick = { c.requestPasswordReset(email) }, enabled = email.contains('@') && !c.accountBusy) {
-                Text("Mot de passe oublié")
+                Text(t(K.ACCOUNT_FORGOT))
             }
         }
         AccountMessage(c)
@@ -84,13 +87,14 @@ private fun LoginForm(c: AppController) {
 @Composable
 private fun LoggedInActions(c: AppController) {
     var confirmDelete by remember { mutableStateOf(false) }
+    val t = LocalTr.current
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { c.logout() }, enabled = !c.accountBusy) { Text("Se déconnecter") }
+        OutlinedButton(onClick = { c.logout() }, enabled = !c.accountBusy) { Text(t(K.ACCOUNT_LOGOUT)) }
         if (!confirmDelete) {
-            TextButton(onClick = { confirmDelete = true }, enabled = !c.accountBusy) { Text("Supprimer mon compte") }
+            TextButton(onClick = { confirmDelete = true }, enabled = !c.accountBusy) { Text(t(K.ACCOUNT_DELETE)) }
         } else {
-            Button(onClick = { c.deleteAccount() }, enabled = !c.accountBusy) { Text("Confirmer la suppression définitive") }
-            TextButton(onClick = { confirmDelete = false }) { Text("Annuler") }
+            Button(onClick = { c.deleteAccount() }, enabled = !c.accountBusy) { Text(t(K.ACCOUNT_DELETE_CONFIRM)) }
+            TextButton(onClick = { confirmDelete = false }) { Text(t(K.ACCOUNT_CANCEL)) }
         }
     }
 }
@@ -98,14 +102,15 @@ private fun LoggedInActions(c: AppController) {
 @Composable
 private fun NewPasswordForm(c: AppController) {
     var password by remember { mutableStateOf("") }
-    SectionCard("Nouveau mot de passe", "Lien reçu par e-mail, valable 1 heure. Toutes vos sessions seront fermées.") {
+    val t = LocalTr.current
+    SectionCard(t(K.ACCOUNT_NEW_PASSWORD_TITLE), t(K.ACCOUNT_NEW_PASSWORD_SUBTITLE)) {
         OutlinedTextField(
-            value = password, onValueChange = { password = it }, label = { Text("Nouveau mot de passe ($MIN_PASSWORD caractères min.)") },
+            value = password, onValueChange = { password = it }, label = { Text(t(K.ACCOUNT_NEW_PASSWORD_FIELD, MIN_PASSWORD)) },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
             visualTransformation = PasswordVisualTransformation(),
         )
         Button(onClick = { c.confirmPasswordReset(password) }, enabled = password.length >= MIN_PASSWORD && !c.accountBusy) {
-            Text("Enregistrer le mot de passe")
+            Text(t(K.ACCOUNT_NEW_PASSWORD_SAVE))
         }
         AccountMessage(c)
     }

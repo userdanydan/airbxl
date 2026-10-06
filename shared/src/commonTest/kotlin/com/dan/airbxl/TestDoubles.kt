@@ -14,6 +14,7 @@ class MemoryStore(val map: MutableMap<String, String> = mutableMapOf()) : KeyVal
 class FakePlatform(
     override val store: MemoryStore = MemoryStore(),
     var allowed: Boolean = true,
+    override val languageTag: String = "fr-BE",
 ) : PlatformServices {
     override val name = "Test"
     override val sensors: Flow<SensorReading> = flowOf(SensorReading())
