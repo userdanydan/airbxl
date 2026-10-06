@@ -5,6 +5,10 @@ updates:
   - package-ecosystem: gradle
     directory: /
     schedule: { interval: weekly }
+    ignore:
+      # AGP > 9.1 n'est pas encore reconnu par IntelliJ IDEA 2026.2 (voir gradle/libs.versions.toml).
+      - dependency-name: "com.android.*"
+        versions: [">= 9.2.0"]
     groups:
       gradle: { patterns: ["*"] }
   - package-ecosystem: npm
