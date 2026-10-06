@@ -1,9 +1,11 @@
 # Sauvegarde hebdomadaire de la base (Neon Free ne garde que 6 h d'historique).
+# Chaque sauvegarde est vérifiée : restaurée dans une base jetable, puis chiffrée et relue.
 #
 # Dump complet (pg_dump), chiffré (GPG, AES-256) puis conservé 90 jours comme artefact GitHub
-# (dépôt privé, quelques Ko). Activée par la variable BACKUP_ENABLED une fois les secrets en place :
-#   NEON_DATABASE_URL : postgresql://<user>:<mot de passe>@<hôte direct, sans -pooler>/<base>?sslmode=require
-#   BACKUP_PASSPHRASE : phrase de chiffrement (à conserver aussi hors de GitHub, sinon le dump est illisible)
+# (dépôt privé, quelques Ko). Activée par la variable BACKUP_ENABLED. Secrets fournis par Infisical
+# (projet airbxl, prod, dossier /github, synchronisé vers GitHub) :
+#   NEON_DATABASE_URL : construite par référence aux identifiants de la base du dossier /render
+#   BACKUP_PASSPHRASE : phrase de chiffrement — lisible dans Infisical, indispensable pour restaurer
 #
 # Restaurer : télécharger l'artefact, puis
 #   gpg --decrypt airbxl-AAAA-MM-JJ.dump.gpg > airbxl.dump
@@ -21,17 +23,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Dump chiffré
+      - name: Dump, vérification par restauration, chiffrement vérifié
         env:
           DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
-          # pg_dump 18 : sait sauvegarder une base de version égale ou inférieure (Neon : 17).
+          # 1. Dump. pg_dump 18 sait sauvegarder une base de version égale ou inférieure (Neon : 17).
           docker run --rm -e DATABASE_URL postgres:18-alpine sh -c 'pg_dump --format=custom --no-owner "$DATABASE_URL"' > airbxl.dump
-          test -s airbxl.dump # échoue si le dump est vide
-          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" \
-              --symmetric --cipher-algo AES256 -o "airbxl-$(date -u +%F).dump.gpg" airbxl.dump
+          test -s airbxl.dump
+
+          # 2. Une sauvegarde ne vaut que si elle se restaure : on la recharge dans une base vide
+          #    jetable et on vérifie que les tables du schéma sont là (sinon le job échoue).
+          docker run -d --name verif -e POSTGRES_PASSWORD=verif postgres:18-alpine >/dev/null
+          until docker exec verif pg_isready -U postgres >/dev/null 2>&1; do sleep 1; done
+          docker exec -i verif pg_restore --no-owner -U postgres -d postgres < airbxl.dump
+          tables=$(docker exec verif psql -U postgres -tAc "select count(*) from information_schema.tables where table_schema='public' and table_name in ('users','user_settings','alert_states','push_subscriptions','refresh_tokens','password_reset_tokens','flyway_schema_history')")
+          echo "Tables restaurées : $tables / 7"
+          test "$tables" = 7
+          docker rm -f verif >/dev/null
+
+          # 3. Chiffrement, puis déchiffrement de contrôle : la phrase en place permet bien de relire le fichier.
+          out="airbxl-$(date -u +%F).dump.gpg"
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" --symmetric --cipher-algo AES256 -o "$out" airbxl.dump
+          gpg --batch --pinentry-mode loopback --passphrase "$PASSPHRASE" --decrypt "$out" 2>/dev/null | cmp - airbxl.dump
+          echo "Chiffrement vérifié : $out"
           rm airbxl.dump
       - uses: actions/upload-artifact@v7
         with:
