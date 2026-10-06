@@ -73,6 +73,7 @@ class AdvisorTest {
     // ---------- Planificateur ----------
 
     private val hour = 3_600_000L
+    /** Septembre 2026 : heure d'été à Bruxelles (UTC+2) sur les 48 h de prévision. */
     private val offset = 7200
     /** 0 h locale le 1er jour */
     private val day0 = 1_790_000_000_000L - (1_790_000_000_000L + offset * 1000L).mod(24 * hour)
@@ -86,7 +87,7 @@ class AdvisorTest {
     @Test
     fun cleanDayGivesTwoSessionsAbout12hApart() {
         val f = forecastOf { pristine }
-        val plan = Planner.plan(f, day0 + 6 * hour, offset, settings, null)
+        val plan = Planner.plan(f, day0 + 6 * hour, settings, null)
         assertEquals(2, plan.sessions.size, plan.notes.toString())
         val gap = (plan.sessions[1].startMs - plan.sessions[0].startMs) / hour
         assertTrue(gap in 9..15, "gap=$gap")
@@ -96,7 +97,7 @@ class AdvisorTest {
     fun pollutedEveningMeansOnlyOneSession() {
         // Matin propre, tout le reste de la journée pollué (ex. trafic + chauffage au bois le soir)
         val f = forecastOf { h -> if (h in 6..10) pristine else polluted }
-        val plan = Planner.plan(f, day0 + 6 * hour, offset, settings, null)
+        val plan = Planner.plan(f, day0 + 6 * hour, settings, null)
         assertEquals(1, plan.sessions.size, plan.notes.toString())
         assertEquals(Zone.BLUE, plan.sessions[0].zone)
         assertTrue(plan.notes.first().contains("Une seule aération"))
@@ -105,7 +106,7 @@ class AdvisorTest {
     @Test
     fun alwaysAtLeastOneSessionEvenWhenAllRed() {
         val f = forecastOf { h -> if (h == 14) polluted.copy(no2 = 42.0) else polluted }
-        val plan = Planner.plan(f, day0 + 6 * hour, offset, settings, null)
+        val plan = Planner.plan(f, day0 + 6 * hour, settings, null)
         assertEquals(1, plan.sessions.size)
         assertEquals(5, plan.sessions[0].minutes)
     }
@@ -116,7 +117,7 @@ class AdvisorTest {
         val slightlyBetter = moderate.copy(o3 = 75.0)
         val f = forecastOf { h -> if (h in 6..10) polluted else if (h == 17) slightlyBetter else moderate }
         val now = day0 + 19 * hour
-        val plan = Planner.plan(f, now, offset, settings, null)
+        val plan = Planner.plan(f, now, settings, null)
         assertTrue(plan.sessions.first().startMs < now + 4 * hour, plan.toString())
     }
 
@@ -124,7 +125,7 @@ class AdvisorTest {
     fun nextSessionWaitsAfterRecentAiring() {
         val f = forecastOf { pristine }
         val now = day0 + 8 * hour
-        val plan = Planner.plan(f, now, offset, settings, lastAiredMs = now - hour)
+        val plan = Planner.plan(f, now, settings, lastAiredMs = now - hour)
         assertTrue(plan.sessions.first().startMs >= now + 7 * hour)
     }
 
@@ -134,7 +135,7 @@ class AdvisorTest {
     fun openAlertFiresOnceAtPlannedSession() {
         val f = forecastOf { pristine }
         val now = day0 + 7 * hour + 5 * 60_000
-        val plan = Planner.plan(f, now, offset, settings, null)
+        val plan = Planner.plan(f, now, settings, null)
         val atSession = plan.sessions.first().startMs + 60_000
         val nowAdvice = f.first { it.hour.timeMs == plan.sessions.first().startMs }.advice
         val (s1, m1) = AlertEngine.evaluate(nowAdvice, plan, settings, AlertState(), atSession) { "" }
@@ -146,7 +147,7 @@ class AdvisorTest {
     @Test
     fun closeAlertWhenAirTurnsRedWithWindowsOpen() {
         val bad = Advisor.evaluate(outdoor(air = polluted), home, settings)
-        val plan = Planner.plan(forecastOf { pristine }, day0 + 6 * hour, offset, settings, null)
+        val plan = Planner.plan(forecastOf { pristine }, day0 + 6 * hour, settings, null)
         val state = AlertState(lastZone = Zone.BLUE, windowsOpenSinceMs = day0)
         val (_, m) = AlertEngine.evaluate(bad, plan, settings, state, day0 + 12 * hour) { "" }
         assertEquals(listOf(AlertMessage.Kind.CLOSE), m.map { it.kind })

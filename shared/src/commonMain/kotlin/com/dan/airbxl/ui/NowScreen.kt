@@ -28,6 +28,7 @@ import com.dan.airbxl.AppController
 import com.dan.airbxl.data.LOCATION_NAME
 import com.dan.airbxl.data.Pollutant
 import com.dan.airbxl.formatTime
+import com.dan.airbxl.localDay
 import com.dan.airbxl.i18n.K
 import com.dan.airbxl.i18n.Tr
 import com.dan.airbxl.logic.Advice
@@ -140,7 +141,6 @@ private fun ZoneCard(c: AppController, advice: Advice) {
 private fun WindowStateRow(c: AppController, advice: Advice) {
     val t = LocalTr.current
     val openSince = c.alertState.windowsOpenSinceMs
-    val offset = c.snapshot?.utcOffsetSeconds ?: 0
     if (openSince == null) {
         Button(onClick = { c.markWindowsOpened(advice.suggestedMinutes) }) {
             Text(t(K.WINDOWS_OPEN_BUTTON, advice.suggestedMinutes))
@@ -148,8 +148,8 @@ private fun WindowStateRow(c: AppController, advice: Advice) {
     } else {
         val minutes = ((nowMs() - openSince) / 60_000).toInt()
         Text(
-            t(K.WINDOWS_OPEN_SINCE, formatTime(openSince, offset, t), minutes) +
-                (c.alertState.plannedCloseAtMs?.let { " · " + t(K.WINDOWS_REMINDER_AT, formatTime(it, offset, t)) } ?: ""),
+            t(K.WINDOWS_OPEN_SINCE, formatTime(openSince, t), minutes) +
+                (c.alertState.plannedCloseAtMs?.let { " · " + t(K.WINDOWS_REMINDER_AT, formatTime(it, t)) } ?: ""),
             style = MaterialTheme.typography.bodyMedium,
         )
         OutlinedButton(
@@ -160,14 +160,13 @@ private fun WindowStateRow(c: AppController, advice: Advice) {
 }
 
 /** « Aujourd'hui 14h00 », « Morgen 7:00 »… (clés day.*). */
-fun dayAndTime(ms: Long, nowMs: Long, offset: Int, t: Tr): String {
-    fun day(at: Long) = (at / 1000 + offset).floorDiv(86_400L)
-    val key = when (day(ms) - day(nowMs)) {
+fun dayAndTime(ms: Long, nowMs: Long, t: Tr): String {
+    val key = when (localDay(ms) - localDay(nowMs)) {
         0L -> K.DAY_TODAY
         1L -> K.DAY_TOMORROW
         else -> K.DAY_AFTER_TOMORROW
     }
-    return t(key, formatTime(ms, offset, t))
+    return t(key, formatTime(ms, t))
 }
 
 /** « dans 45 min », « over 2 u 05 »… (clés countdown.*). */
@@ -192,7 +191,7 @@ private fun PlanCard(c: AppController) {
                 ZoneDot(session.zone, 12)
                 Column(Modifier.padding(start = 10.dp).weight(1f)) {
                     Text(
-                        "${dayAndTime(session.startMs, now, s.utcOffsetSeconds, t)} · ~${session.minutes} min",
+                        "${dayAndTime(session.startMs, now, t)} · ~${session.minutes} min",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium,
                     )
@@ -225,7 +224,7 @@ private fun AirCard(c: AppController) {
     val ts = s.measured.values.mapNotNull { it.timestampFor(station) }.maxOrNull()
     SectionCard(
         t(K.AIR_TITLE),
-        t(K.AIR_SOURCE, stationLabel) + (ts?.let { " · " + t(K.AIR_MEASURED_AT, formatTime(it, s.utcOffsetSeconds, t)) } ?: ""),
+        t(K.AIR_SOURCE, stationLabel) + (ts?.let { " · " + t(K.AIR_MEASURED_AT, formatTime(it, t)) } ?: ""),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -279,7 +278,7 @@ private fun WeatherCard(c: AppController, advice: Advice) {
     val s = c.snapshot ?: return
     val w = s.weather
     val t = LocalTr.current
-    SectionCard(t(K.WEATHER_TITLE), t(K.WEATHER_SUBTITLE, formatTime(w.timeMs, s.utcOffsetSeconds, t))) {
+    SectionCard(t(K.WEATHER_TITLE), t(K.WEATHER_SUBTITLE, formatTime(w.timeMs, t))) {
         Row(Modifier.fillMaxWidth()) {
             Metric(t(K.METRIC_TEMPERATURE), "${t.num(w.temperature)}°", Modifier.weight(1f))
             Metric(t(K.METRIC_HUMIDITY), t.percent(w.humidity), Modifier.weight(1f))

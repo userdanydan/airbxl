@@ -63,12 +63,12 @@ class TranslationsTest {
             val h = HourForecast(day0 + i * hour, 14.0, 60.0, 0.0, 0.0, 0, 10.0, clean, null)
             HourAdvice(h, Advisor.forHour(h, home, s))
         }
-        val plan = Planner.plan(forecast, day0 + 6 * hour, offset, s, null)
+        val plan = Planner.plan(forecast, day0 + 6 * hour, s, null)
         assertTrue(plan.notes.single().startsWith("2 keer verluchten"), plan.notes.toString())
 
         val at = plan.sessions.first().startMs + 60_000
         val advice = forecast.first { it.hour.timeMs == plan.sessions.first().startMs }.advice
-        val (_, messages) = AlertEngine.evaluate(advice, plan, s, AlertState(), at) { formatTime(it, offset, Tr(Lang.NL)) }
+        val (_, messages) = AlertEngine.evaluate(advice, plan, s, AlertState(), at) { formatTime(it, Tr(Lang.NL)) }
         assertEquals("Verlucht nu (ideaal)", messages.single().title)
         assertTrue(Regex("Volgende: \\d\\d:\\d\\d\\.").containsMatchIn(messages.single().body), messages.single().body)
     }
@@ -76,7 +76,7 @@ class TranslationsTest {
     @Test
     fun lesValeursSontInsereesALaBonnePlace() {
         assertEquals("over 2 u 05", Tr(Lang.NL)("countdown.hours", 2, "05"))
-        assertEquals("14:05", formatTime(13L * 3_600_000 + 5 * 60_000, 3600, Tr(Lang.FR)))
+        assertEquals("14:05", formatTime(13L * 3_600_000 + 5 * 60_000, Tr(Lang.FR)))
         assertEquals("inconnue.cle", Tr(Lang.FR)("inconnue.cle")) // clé construite hors bornes : pas de plantage
     }
 

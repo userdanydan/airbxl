@@ -1,4 +1,4 @@
-# Sauvegarde hebdomadaire de la base (Neon Free ne garde que 6 h d'historique).
+# Sauvegarde quotidienne de la base (Neon Free ne garde que 6 h d'historique : au plus 1 jour de perte).
 # Chaque sauvegarde est vérifiée : restaurée dans une base jetable, puis chiffrée et relue.
 #
 # Dump complet (pg_dump), chiffré (GPG, AES-256) puis conservé 90 jours comme artefact GitHub
@@ -14,7 +14,7 @@ name: Sauvegarde base
 
 on:
   schedule:
-    - cron: "17 3 * * 1" # lundi 03:17 UTC, heure creuse
+    - cron: "17 3 * * *" # chaque jour 03:17 UTC, heure creuse (~1 min de CI par jour)
   workflow_dispatch: # bouton « Run workflow » pour une sauvegarde à la demande
 
 jobs:
@@ -43,6 +43,11 @@ jobs:
           tables=$(docker exec verif psql -U postgres -tAc "select count(*) from information_schema.tables where table_schema='public' and table_name in ('users','user_settings','alert_states','push_subscriptions','refresh_tokens','password_reset_tokens','flyway_schema_history')")
           echo "Tables restaurées : $tables / 7"
           test "$tables" = 7
+          # Contenu, pas seulement le schéma : l'historique des migrations doit avoir été restauré.
+          migrations=$(docker exec verif psql -U postgres -tAc "select count(*) from flyway_schema_history where success")
+          users=$(docker exec verif psql -U postgres -tAc "select count(*) from users")
+          echo "Migrations restaurées : $migrations · comptes : $users"
+          test "$migrations" -ge 3
           docker rm -f verif >/dev/null
 
           # 3. Chiffrement, puis déchiffrement de contrôle : la phrase en place permet bien de relire le fichier.
@@ -55,4 +60,4 @@ jobs:
         with:
           name: sauvegarde-base
           path: "*.dump.gpg"
-          retention-days: 90
+          retention-days: 30 # 30 sauvegardes quotidiennes

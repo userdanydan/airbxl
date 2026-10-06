@@ -51,7 +51,7 @@ class AirChecker(
 
     fun plan(snapshot: Snapshot, indoor: Indoor, settings: Settings, state: AlertState): Plan =
         Planner.plan(
-            Advisor.forecast(snapshot, indoor, settings), nowMs(), snapshot.utcOffsetSeconds,
+            Advisor.forecast(snapshot, indoor, settings), nowMs(),
             settings, state.lastAiredMs,
         )
 
@@ -63,7 +63,7 @@ class AirChecker(
             Advisor.now(snapshot, indoor, settings),
             plan(snapshot, indoor, settings, previous),
             settings, previous, now,
-        ) { formatTime(it, snapshot.utcOffsetSeconds, settings.tr) }
+        ) { formatTime(it, settings.tr) }
         settingsRepository.saveState(state)
         if (platform.notificationsAllowed()) messages.forEach(platform::notify)
         fireCloseReminderIfDue()
@@ -194,7 +194,7 @@ class AppController(
             // Message pour l'utilisateur, pas d'exception technique. Les données précédentes restent
             // affichées, avec leur heure : un conseil d'il y a 20 min vaut mieux qu'un écran vide.
             val previous = snapshot
-            error = if (previous != null) tr(K.APP_LOAD_ERROR_STALE, formatTime(previous.fetchedAtMs, previous.utcOffsetSeconds, tr))
+            error = if (previous != null) tr(K.APP_LOAD_ERROR_STALE, formatTime(previous.fetchedAtMs, tr))
             else tr(K.APP_LOAD_ERROR)
         } finally {
             loading = false

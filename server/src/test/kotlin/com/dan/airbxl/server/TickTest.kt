@@ -133,4 +133,26 @@ class TickTest(
         tick().andExpect(status().isOk).andExpect(jsonPath("$.purgedTokens").value(2))
         assertEquals(listOf("valide"), jdbc.sql("select token_hash from refresh_tokens").query(String::class.java).list())
     }
+
+    @Test
+    fun `sans abonné le cron se rendort 6 h sans interroger les sources`() {
+        tick().andExpect(status().isOk)
+            .andExpect(jsonPath("$.users").value(0))
+            .andExpect(jsonPath("$.nextTickAt").value(FIXTURE_NOW_MS + TickService.MAX_SLEEP_MS))
+    }
+
+    @Test
+    fun `prochain passage au début de la prochaine aération planifiée`() {
+        subscribed("alice")
+        tick().andExpect(jsonPath("$.nextTickAt").value(FIXTURE_NOW_MS + 4 * hour)) // 16 h, créneau idéal (fixtures)
+    }
+
+    @Test
+    fun `fenêtres ouvertes - surveillance toutes les 15 min, ou plus tôt pour le rappel de fermeture`() {
+        subscribed("alice", AlertState(lastZone = Zone.RED, windowsOpenSinceMs = FIXTURE_NOW_MS))
+        tick().andExpect(jsonPath("$.nextTickAt").value(FIXTURE_NOW_MS + TickService.WINDOWS_OPEN_WATCH_MS))
+
+        store.saveAlertState("alice", AlertState(lastZone = Zone.RED, windowsOpenSinceMs = FIXTURE_NOW_MS, plannedCloseAtMs = FIXTURE_NOW_MS + 8 * 60_000))
+        tick().andExpect(jsonPath("$.nextTickAt").value(FIXTURE_NOW_MS + 7 * 60_000)) // 1 min avant l'échéance
+    }
 }

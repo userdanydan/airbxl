@@ -36,7 +36,6 @@ class AirRepositoryIntegrationTest {
         assertEquals(48, s.hourly.size)
         assertEquals(FIXTURE_NOW_MS - 3_600_000L, s.hourly.first().timeMs)
         assertTrue(s.hourly.all { it.air.pm25 != null && it.air.no2 != null })
-        assertEquals(7200, s.utcOffsetSeconds)
         assertNotNull(s.pollenNow)
     }
 

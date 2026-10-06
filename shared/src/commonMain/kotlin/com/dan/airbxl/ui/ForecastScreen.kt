@@ -59,12 +59,12 @@ fun ForecastScreen(c: AppController) {
         t(K.FORECAST_SUBTITLE),
     ) {
         ScoreChart(forecast, planned, selected) { selected = it }
-        HourAxis(forecast, s.utcOffsetSeconds)
+        HourAxis(forecast)
         Legend()
         ZoneSummary(forecast)
     }
 
-    forecast.getOrNull(selected)?.let { HourDetail(it, s.utcOffsetSeconds, it.hour.timeMs in planned) }
+    forecast.getOrNull(selected)?.let { HourDetail(it, it.hour.timeMs in planned) }
 }
 
 @Composable
@@ -130,7 +130,7 @@ private fun ScoreChart(
  * qui laisse au moins [MIN_LABEL_WIDTH] par étiquette sur la largeur disponible (téléphone ou écran large).
  */
 @Composable
-private fun HourAxis(forecast: List<HourAdvice>, offset: Int) {
+private fun HourAxis(forecast: List<HourAdvice>) {
     val t = LocalTr.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val perHour = maxWidth / forecast.size
@@ -139,7 +139,7 @@ private fun HourAxis(forecast: List<HourAdvice>, offset: Int) {
             for (start in forecast.indices step step) {
                 val span = minOf(step, forecast.size - start)
                 Text(
-                    t.hour(localHour(forecast[start].hour.timeMs, offset)),
+                    t.hour(localHour(forecast[start].hour.timeMs)),
                     Modifier.weight(span.toFloat()),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -184,12 +184,12 @@ private fun ZoneSummary(forecast: List<HourAdvice>) {
 }
 
 @Composable
-private fun HourDetail(h: HourAdvice, offset: Int, planned: Boolean) {
+private fun HourDetail(h: HourAdvice, planned: Boolean) {
     val t = LocalTr.current
     val a = h.advice
     val f = h.hour
     SectionCard(
-        t(K.FORECAST_HOUR_TITLE, dayAndTime(f.timeMs, nowMs(), offset, t), zoneLabel(a.zone, t), a.score),
+        t(K.FORECAST_HOUR_TITLE, dayAndTime(f.timeMs, nowMs(), t), zoneLabel(a.zone, t), a.score),
         if (planned) t(K.FORECAST_PLANNED, a.suggestedMinutes) else null,
     ) {
         Row(Modifier.fillMaxWidth()) {

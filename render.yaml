@@ -13,6 +13,7 @@ services:
     buildFilter:
       paths:
         - core/**
+        - i18n/**             # textes compilés dans :core (e-mails, erreurs, notifications du serveur)
         - server/**
         - gradle/**
         - "*.gradle.kts"

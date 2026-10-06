@@ -29,6 +29,7 @@ class MeApiTest(
     @Autowired private val jdbc: JdbcClient,
     @Autowired private val store: UserStore,
     @Autowired private val clock: MutableClock,
+    @Autowired private val waker: RecordingWaker,
 ) {
     @BeforeEach
     fun cleanDb() {
@@ -119,5 +120,14 @@ class MeApiTest(
 
         assertEquals(listOf("bob"), jdbc.sql("select uid from users").query(String::class.java).list())
         assertEquals(0, jdbc.sql("select count(*) from push_subscriptions").query(Int::class.java).single())
+    }
+
+    @Test
+    fun `fenêtres ouvertes, abonnement ou réglages réveillent le cron sans attendre`() {
+        val before = waker.wakes
+        mvc.perform(post("/api/me/windows/opened").asUser().json("""{"minutes":10}"""))
+        mvc.perform(put("/api/me/push-subscriptions").asUser().json("""{"kind":"FCM","endpoint":"t"}"""))
+        mvc.perform(put("/api/me/settings").asUser().json("""{"wakeStartHour":8}"""))
+        assertEquals(before + 3, waker.wakes)
     }
 }

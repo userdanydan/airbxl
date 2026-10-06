@@ -211,7 +211,6 @@ data class InterpolatedAir(
 
 data class Snapshot(
     val fetchedAtMs: Long,
-    val utcOffsetSeconds: Int,
     val weather: CurrentWeather,
     val interpolated: InterpolatedAir?,
     val measured: Map<Pollutant, MeasuredPollutant>,
@@ -437,7 +436,6 @@ class AirRepository(
         val c = w.current
         return Snapshot(
             fetchedAtMs = nowMs,
-            utcOffsetSeconds = w.utc_offset_seconds,
             weather = CurrentWeather(
                 timeMs = c.time * 1000,
                 temperature = c.temperature_2m,

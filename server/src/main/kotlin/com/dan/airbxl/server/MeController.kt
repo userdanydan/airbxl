@@ -31,7 +31,7 @@ data class WindowsOpenedRequest(val minutes: Int? = null)
 /** Données de l'utilisateur connecté (uid = sujet du jeton d'accès). */
 @RestController
 @RequestMapping("/api/me")
-class MeController(private val store: UserStore, private val clock: Clock) {
+class MeController(private val store: UserStore, private val clock: Clock, private val cron: CronWaker) {
 
     private fun Jwt.uid(): String = requireNotNull(subject) { "jeton sans sujet" }
 
@@ -44,6 +44,7 @@ class MeController(private val store: UserStore, private val clock: Clock) {
             throw ApiError(HttpStatus.BAD_REQUEST, K.SERVER_WAKE_HOURS_INVALID)
         }
         store.saveSettings(jwt.uid(), settings)
+        cron.wakeSoon() // plage horaire, alertes… : le plan de cet utilisateur peut avoir changé
         return settings
     }
 
@@ -54,6 +55,7 @@ class MeController(private val store: UserStore, private val clock: Clock) {
             throw ApiError(HttpStatus.BAD_REQUEST, K.SERVER_SUBSCRIPTION_INCOMPLETE)
         }
         store.saveSubscription(PushSubscription(jwt.uid(), req.kind, req.endpoint, req.p256dh, req.auth))
+        cron.wakeSoon() // nouvel appareil à prévenir : calculer son prochain passage sans attendre
     }
 
     @DeleteMapping("/push-subscriptions")
@@ -75,6 +77,7 @@ class MeController(private val store: UserStore, private val clock: Clock) {
         val state = (store.alertState(uid) ?: AlertState())
             .copy(windowsOpenSinceMs = now, plannedCloseAtMs = closeAt, lastAiredMs = now)
         store.saveAlertState(uid, state)
+        cron.wakeSoon() // surveillance du rouge + rappel de fermeture à programmer
         return state
     }
 

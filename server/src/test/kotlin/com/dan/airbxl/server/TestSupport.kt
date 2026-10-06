@@ -40,6 +40,11 @@ fun JdbcClient.createUser(uid: String, email: String = "$uid@test.local") {
     sql("insert into users(uid, email, password_hash) values (?, ?, 'x')").params(uid, email).update()
 }
 
+class RecordingWaker : CronWaker {
+    var wakes = 0
+    override fun wakeSoon() { wakes++ }
+}
+
 class RecordingNotifier : Notifier {
     val sent = mutableListOf<Pair<PushSubscription, AlertMessage>>()
     var result = SendResult.OK
@@ -78,6 +83,10 @@ class TestInfra {
     @Bean
     @Primary
     fun recordingMailer() = RecordingMailer()
+
+    @Bean
+    @Primary
+    fun recordingWaker() = RecordingWaker()
 
     @Bean
     @Primary

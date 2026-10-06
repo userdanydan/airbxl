@@ -156,11 +156,33 @@ class AccountApi(
      */
     private suspend fun refresh(staleAccessToken: String?) = refreshLock.withLock {
         if (accessToken != null && accessToken != staleAccessToken) return@withLock // déjà fait pendant l'attente
-        val s = loadStoredSession() ?: session ?: throw NotLoggedInException(t(K.API_SESSION_EXPIRED))
-        val res = post("/auth/refresh", """{"refreshToken":${quote(s.refreshToken)}}""")
-        if (res.status == HttpStatusCode.Unauthorized) { clear(); throw NotLoggedInException(t(K.API_SESSION_EXPIRED)) }
+        var s = loadStoredSession() ?: session ?: throw NotLoggedInException(t(K.API_SESSION_EXPIRED))
+        var res = post("/auth/refresh", """{"refreshToken":${quote(s.refreshToken)}}""")
+        if (res.status == HttpStatusCode.Unauthorized) {
+            // Refus ≠ forcément session perdue : un autre onglet a pu faire tourner le jeton entre notre
+            // lecture et notre requête (le serveur tolère ce cas 30 s sans révoquer la session). S'il a
+            // enregistré un AUTRE jeton entre-temps, on réessaie une fois avec ; sinon la session est
+            // vraiment terminée. Ne jamais effacer le stockage partagé sur un simple refus : ce serait
+            // déconnecter aussi l'onglet qui vient de réussir.
+            val newer = loadStoredSession()?.takeIf { it.refreshToken != s.refreshToken }
+                ?: throw expired(usedToken = s.refreshToken)
+            s = newer
+            res = post("/auth/refresh", """{"refreshToken":${quote(s.refreshToken)}}""")
+            if (res.status == HttpStatusCode.Unauthorized) throw expired(usedToken = s.refreshToken)
+        }
         val tokens = json.decodeFromString<TokenPair>(res.orThrow().bodyAsText())
         save(s.copy(refreshToken = tokens.refreshToken), tokens.accessToken)
+    }
+
+    /**
+     * Session terminée : on l'oublie, mais on n'efface le stockage que s'il contient encore le jeton
+     * refusé (sinon un autre onglet y a mis une session valide, qu'on ne doit pas détruire).
+     */
+    private fun expired(usedToken: String): NotLoggedInException {
+        session = null
+        accessToken = null
+        if (loadStoredSession()?.refreshToken == usedToken) store.put(KEY, "")
+        return NotLoggedInException(t(K.API_SESSION_EXPIRED))
     }
 
     private fun save(s: StoredSession, access: String) {

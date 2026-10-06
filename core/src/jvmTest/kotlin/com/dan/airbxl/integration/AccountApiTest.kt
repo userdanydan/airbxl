@@ -44,6 +44,8 @@ class AccountApiTest {
         val validRefresh = mutableSetOf<String>()
         var settingsJson = """{"targetTemperature":21.0}"""
         var down = false
+        /** Appelé au début de chaque /auth/refresh (simulation d'un autre onglet qui agit au même moment). */
+        var onRefresh: () -> Unit = {}
         val requests = mutableListOf<String>()
         var lastBody = ""
 
@@ -72,7 +74,7 @@ class AccountApiTest {
                 else tokens()
                 "/auth/login" -> if (field("password") == "bon-mot-de-passe") tokens()
                 else json(HttpStatusCode.Unauthorized, """{"status":401,"detail":"Identifiants invalides"}""")
-                "/auth/refresh" -> if (validRefresh.remove(field("refreshToken"))) tokens()
+                "/auth/refresh" -> if (onRefresh().let { validRefresh.remove(field("refreshToken")) }) tokens()
                 else json(HttpStatusCode.Unauthorized, """{"status":401}""")
                 "/auth/logout" -> respond("", HttpStatusCode.NoContent)
                 "/api/me/settings" -> when {
@@ -196,5 +198,39 @@ class AccountApiTest {
         ongletB.fetchSettings() // relit le stockage partagé au lieu de rejouer l'ancien jeton
 
         assertEquals("dan@example.be", ongletB.email)
+    }
+
+    /**
+     * Vraie course entre onglets : B envoie le jeton qu'il a lu ; pendant ce temps A l'a déjà fait
+     * tourner et a enregistré le nouveau. Le serveur refuse B (401, sans révoquer la session) :
+     * B doit relire le stockage et réessayer, et surtout ne pas effacer la session de A.
+     */
+    @Test
+    fun courseEntreOngletsLeRefusNeDeconnectePersonne() = runTest {
+        api().login("dan@example.be", "bon-mot-de-passe")
+        val ongletA = api()
+        val ongletB = api()
+        var dejaFait = false
+        server.onRefresh = {
+            if (!dejaFait) {
+                dejaFait = true
+                server.onRefresh = {}
+                ongletA.let { kotlinx.coroutines.runBlocking { it.fetchSettings() } } // A fait tourner le jeton
+            }
+        }
+
+        ongletB.fetchSettings()
+
+        assertEquals("dan@example.be", ongletB.email)
+        assertEquals("dan@example.be", api().email) // la session enregistrée est intacte
+    }
+
+    @Test
+    fun sessionVraimentRevoqueeOnOublieQuandMemeLaSessionLocale() = runTest {
+        api().login("dan@example.be", "bon-mot-de-passe")
+        server.validRefresh.clear()
+        val relance = api()
+        assertFailsWith<NotLoggedInException> { relance.fetchSettings() }
+        assertNull(api().email)
     }
 }

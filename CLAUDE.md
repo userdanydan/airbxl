@@ -62,16 +62,18 @@ cd e2e && npm ci && npx playwright install chromium && npx playwright test
 | Brique | Où | Comment |
 |---|---|---|
 | Front Wasm | Cloudflare Pages (`airbxl`) | job `deploy` de la CI (après check + server + e2e, sur `main`) |
-| Cron */10 → `/jobs/tick` | Cloudflare Worker `cron/` | job `deploy` (secrets `API_URL`, `CRON_SECRET`) |
+| Cron **à la demande** → `/jobs/tick` | Cloudflare Worker `cron/` (déclencheur */10, KV `STATE`) | job `deploy` (secrets `API_URL`, `CRON_SECRET` ; KV créé par `cron/ensure-kv.sh`) |
 | API | Render Free (`render.yaml`, Francfort) | Render construit `server/Dockerfile` lui-même quand la CI est verte (`checksPass`) |
 | Base | Neon Postgres (Francfort) | URL dans les variables Render ; migrations Flyway au démarrage |
 
-Sauvegarde : `.github/workflows/backup.yml` (lundi 03:17 UTC + à la demande) : `pg_dump` sans rôles Neon, **restauré dans une base jetable pour vérification**, chiffré GPG et relu, gardé 90 jours en artefact ; restauration décrite en tête du fichier. Mises à jour de dépendances : Dependabot (hebdo).
+Réveil à la demande (quota Render de 750 h partagé entre les services du compte) : `/jobs/tick` renvoie `nextTickAt` (prochaine aération planifiée, rappel de fermeture, fenêtres ouvertes → +15 min, sinon +6 h ; sans abonné, aucune source interrogée). Le Worker ne réveille l'API qu'à cette heure ; l'API demande un passage anticipé (`CronWaker` → `POST /wake` du Worker, variable `AIRBXL_CRON_WAKE_URL`) quand un utilisateur ouvre ses fenêtres, s'abonne ou change ses réglages. Tests du Worker : `cd cron && node --test`.
+
+Sauvegarde : `.github/workflows/backup.yml` (chaque jour 03:17 UTC + à la demande) : `pg_dump` sans rôles Neon, **restauré dans une base jetable pour vérification**, chiffré GPG et relu, gardé 30 jours en artefact ; restauration décrite en tête du fichier. Mises à jour de dépendances : Dependabot (hebdo).
 
 Sécurité de l'API : limites par IP et blocage par couple (IP, adresse) en mémoire (`RateLimiter`, IP réelle = `CF-Connecting-IP`) ; un seul e-mail de réinitialisation / adresse / 5 min ; tolérance de 30 s à la réutilisation d'un refresh token (requêtes simultanées) ; jamais de contenu d'e-mail dans les logs.
 
 Secrets : **source unique = Infisical** (https://eu.infisical.com, projet `airbxl`, environnement `prod`), jamais dans le code ni dans le chat.
-- Dossier `/render` ⇄ service Render `airbxl-api` (sync `render-airbxl-api`, redéploie le service) : base, `AIRBXL_JWT_SECRET`, `AIRBXL_CRON_SECRET`, `ALLOWED_ORIGINS`, `AIRBXL_WEB_BASE_URL`.
+- Dossier `/render` ⇄ service Render `airbxl-api` (sync `render-airbxl-api`, redéploie le service) : base, `AIRBXL_JWT_SECRET`, `AIRBXL_CRON_SECRET`, `AIRBXL_CRON_WAKE_URL`, `ALLOWED_ORIGINS`, `AIRBXL_WEB_BASE_URL`.
 - Dossier `/github` → secrets du dépôt (sync `github-airbxl`, sans suppression) : `CRON_SECRET` et `NEON_DATABASE_URL` par **référence** à `/render`, `BACKUP_PASSPHRASE`. `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` restent gérés à la main dans GitHub.
 - Modifier un secret = le modifier dans Infisical ; les syncs propagent. Vérifier par les **noms** (`infisical export --format=json … | keys`), jamais `infisical secrets` (affiche les valeurs).
 - Variables GitHub (non secrètes) : `API_URL`, `DEPLOY_ENABLED`, `BACKUP_ENABLED`.

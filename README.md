@@ -33,7 +33,7 @@ moment le moins pollué). Durée : 15 min (doux), 8–10 min (froid), raccourcie
 | `shared/` | Appli Compose : écrans, contrôleur, plateforme web |
 | `androidApp/` | Plateforme Android (capteurs, WorkManager, notifications) |
 | `server/` | API Spring Boot + Postgres (comptes, réglages synchronisés, cron des alertes) |
-| `cron/` | Worker Cloudflare qui déclenche les alertes toutes les 10 min |
+| `cron/` | Worker Cloudflare qui déclenche les alertes, seulement quand c'est utile |
 | `e2e/` | Tests Playwright sur le site |
 | `i18n/` | Textes de l'appli : `messages_fr/nl/en.properties` |
 

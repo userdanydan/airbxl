@@ -19,6 +19,7 @@ airbxl:
   cron-secret: ${AIRBXL_CRON_SECRET:}
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:8080}
   jwt-secret: ${AIRBXL_JWT_SECRET:}
+  cron-wake-url: ${AIRBXL_CRON_WAKE_URL:}
 
 management:
   endpoints.web.exposure.include: health

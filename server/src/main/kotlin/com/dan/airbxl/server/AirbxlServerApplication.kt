@@ -28,6 +28,9 @@ class AirbxlServerApplication {
 
     /** BCrypt par défaut, préfixé ({bcrypt}…) pour pouvoir changer d'algorithme plus tard. */
     @Bean
+    fun cronWaker(props: AirbxlProperties): CronWaker = HttpCronWaker(props.cronWakeUrl, props.cronSecret)
+
+    @Bean
     fun passwordEncoder(): PasswordEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder()
 
     @Bean
@@ -49,6 +52,8 @@ data class AirbxlProperties(
     /** Adresse du front, pour les liens envoyés par e-mail. */
     val webBaseUrl: String = "http://localhost:8080",
     val mailFrom: String = "AirBXL <no-reply@airbxl.local>",
+    /** URL du Worker de cron (réveil à la demande, voir CronWaker). Vide = pas de réveil anticipé. */
+    val cronWakeUrl: String = "",
 )
 
 fun main(args: Array<String>) {

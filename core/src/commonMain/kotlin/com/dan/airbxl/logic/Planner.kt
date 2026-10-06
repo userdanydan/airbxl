@@ -1,6 +1,7 @@
 package com.dan.airbxl.logic
 
 import com.dan.airbxl.i18n.K
+import com.dan.airbxl.localHour
 import com.dan.airbxl.i18n.tr
 import kotlin.math.abs
 
@@ -52,12 +53,10 @@ object Planner {
     fun plan(
         forecast: List<HourAdvice>,
         nowMs: Long,
-        utcOffsetSeconds: Int,
         settings: Settings,
         lastAiredMs: Long?,
     ): Plan {
         val t = settings.tr // notes rédigées dans la langue de l'utilisateur
-        fun localHour(ms: Long) = (((ms / 1000 + utcOffsetSeconds) / 3600) % 24).toInt()
         val awake = forecast.filter { localHour(it.hour.timeMs) in settings.wakeStartHour..settings.wakeEndHour }
         if (awake.isEmpty()) return Plan(emptyList(), listOf(t(K.PLAN_NOT_ENOUGH)))
 

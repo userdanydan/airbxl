@@ -48,10 +48,8 @@ class SettingsAndStationsTest {
     @Test
     fun timeFormattingUsesLocalOffset() {
         val ms = 1_791_194_400_000L // 10:00 UTC
-        assertEquals(12, localHour(ms, 7200))
-        assertEquals("12:00", formatTime(ms, 7200, Tr(Lang.FR)))
-        assertEquals("10:05", formatTime(ms + 5 * 60_000, 0, Tr(Lang.FR)))
-        assertEquals("10:05", formatTime(ms + 5 * 60_000, 0, Tr(Lang.NL)))
+        assertEquals(12, localHour(ms)) // octobre, avant le 25 : heure d'été (UTC+2)
+        assertEquals("12:05", formatTime(ms + 5 * 60_000, Tr(Lang.FR)))
     }
 
     @Test
