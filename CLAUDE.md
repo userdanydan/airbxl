@@ -66,11 +66,15 @@ cd e2e && npm ci && npx playwright install chromium && npx playwright test
 | API | Render Free (`render.yaml`, Francfort) | Render construit `server/Dockerfile` lui-même quand la CI est verte (`checksPass`) |
 | Base | Neon Postgres (Francfort) | URL dans les variables Render ; migrations Flyway au démarrage |
 
-Sauvegarde : `.github/workflows/backup.yml` (lundi 03:17 UTC + à la demande), `pg_dump` chiffré GPG gardé 90 jours en artefact ; restauration décrite en tête du fichier. Mises à jour de dépendances : Dependabot (hebdo).
+Sauvegarde : `.github/workflows/backup.yml` (lundi 03:17 UTC + à la demande) : `pg_dump` sans rôles Neon, **restauré dans une base jetable pour vérification**, chiffré GPG et relu, gardé 90 jours en artefact ; restauration décrite en tête du fichier. Mises à jour de dépendances : Dependabot (hebdo).
 
 Sécurité de l'API : limites par IP et blocage par couple (IP, adresse) en mémoire (`RateLimiter`, IP réelle = `CF-Connecting-IP`) ; un seul e-mail de réinitialisation / adresse / 5 min ; tolérance de 30 s à la réutilisation d'un refresh token (requêtes simultanées) ; jamais de contenu d'e-mail dans les logs.
 
-Secrets : GitHub (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CRON_SECRET`, variables `API_URL`, `DEPLOY_ENABLED`) et Render (base, `AIRBXL_JWT_SECRET`, `AIRBXL_CRON_SECRET`). Jamais dans le code ni dans le chat.
+Secrets : **source unique = Infisical** (https://eu.infisical.com, projet `airbxl`, environnement `prod`), jamais dans le code ni dans le chat.
+- Dossier `/render` ⇄ service Render `airbxl-api` (sync `render-airbxl-api`, redéploie le service) : base, `AIRBXL_JWT_SECRET`, `AIRBXL_CRON_SECRET`, `ALLOWED_ORIGINS`, `AIRBXL_WEB_BASE_URL`.
+- Dossier `/github` → secrets du dépôt (sync `github-airbxl`, sans suppression) : `CRON_SECRET` et `NEON_DATABASE_URL` par **référence** à `/render`, `BACKUP_PASSPHRASE`. `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` restent gérés à la main dans GitHub.
+- Modifier un secret = le modifier dans Infisical ; les syncs propagent. Vérifier par les **noms** (`infisical export --format=json … | keys`), jamais `infisical secrets` (affiche les valeurs).
+- Variables GitHub (non secrètes) : `API_URL`, `DEPLOY_ENABLED`, `BACKUP_ENABLED`.
 
 ## Lancer
 - Web : `./gradlew :shared:wasmJsBrowserDevelopmentRun` → http://localhost:8080
