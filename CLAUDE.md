@@ -1,6 +1,7 @@
 # AirBXL — Compose Multiplatform (Android + Web/Wasm) + API Spring Boot
 
 Conseille quand ouvrir/fermer les fenêtres à Anderlecht. Fonctionnement et algorithme : voir `README.md`.
+**Pour comprendre le code : `docs/LIRE-LE-CODE.md`** (parcours de lecture). Tout nouveau fichier ou fonction suit le literate programming (skill `literate-programming`) ; ajouter un fichier important ⇒ le placer dans ce parcours.
 
 ## Carte du code
 | Module | Rôle | Cibles |

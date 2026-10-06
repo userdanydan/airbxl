@@ -21,6 +21,7 @@ import kotlin.time.ExperimentalTime
  * Si l'UE abandonne un jour le changement d'heure, c'est ici qu'il faudra l'adapter.
  */
 
+/** Instant présent en millisecondes UTC (seule source d'heure réelle ; le serveur, lui, injecte une horloge pour ses tests). */
 @OptIn(ExperimentalTime::class)
 fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
 

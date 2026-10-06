@@ -39,6 +39,16 @@ import com.dan.airbxl.PlatformServices
 import com.dan.airbxl.data.LOCATION_NAME
 import com.dan.airbxl.i18n.K
 
+/*
+ * Racine de l'interface, commune à Android et au web : crée le contrôleur, fournit la langue à tous les
+ * écrans (LocalTr), et dessine le cadre : en-tête, onglets, message d'erreur éventuel, écran choisi.
+ */
+
+/**
+ * Point d'entrée de l'UI, appelé par MainActivity (Android) et main.kt (web) avec leur [platform].
+ * `remember` garde le même contrôleur tant que l'appli est ouverte ; `start()` est lancé une seule fois.
+ * Quand la langue change, on prévient la plateforme (titre de l'onglet web, attribut lang).
+ */
 @Composable
 fun App(platform: PlatformServices) {
     val scope = rememberCoroutineScope()
@@ -82,6 +92,7 @@ fun App(platform: PlatformServices) {
     } }
 }
 
+/** En-tête : nom de l'appli (traduit), sources des données et plateforme, bouton « Actualiser ». */
 @Composable
 private fun Header(controller: AppController) {
     val t = LocalTr.current
@@ -101,6 +112,7 @@ private fun Header(controller: AppController) {
     }
 }
 
+/** Bandeau d'erreur (source indisponible…), au-dessus de l'écran, qui continue d'afficher les données précédentes. */
 @Composable
 private fun ErrorCard(message: String) {
     Box(

@@ -4,12 +4,15 @@ package com.dan.airbxl.i18n
 
 // Navigateur : API Intl (pas d'API Java en Wasm). Mêmes conventions CLDR que java.text / java.time.
 
+/** Nombre à N décimales selon la locale (« 21,5 » en fr-BE). */
 private fun intlDecimal(value: Double, decimals: Int, locale: String): String =
     js("new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value)")
 
+/** Entier avec séparateur de milliers de la locale. */
 private fun intlInteger(value: Double, locale: String): String =
     js("new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value)")
 
+/** Pourcentage selon la locale (espace insécable avant % en français). Reçoit une fraction (0,55). */
 private fun intlPercent(ratio: Double, locale: String): String =
     js("new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(ratio)")
 

@@ -4,6 +4,12 @@ import org.slf4j.LoggerFactory
 import org.springframework.mail.SimpleMailMessage
 import org.springframework.mail.javamail.JavaMailSender
 
+/*
+ * Envoi d'e-mails (aujourd'hui : uniquement le lien « mot de passe oublié »). Interface + deux
+ * implémentations : SMTP réel, ou journalisation SANS contenu quand le SMTP n'est pas configuré.
+ */
+
+/** Envoi d'un e-mail texte (sujet et corps déjà traduits). */
 fun interface Mailer {
     fun send(to: String, subject: String, body: String)
 }

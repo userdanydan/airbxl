@@ -14,6 +14,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
+/*
+ * Version web : la plateforme « navigateur » et le point d'entrée du site (compilé en WebAssembly).
+ * Les fonctions `js("…")` appellent directement le JavaScript du navigateur (localStorage, Notification,
+ * document) : c'est le seul endroit du projet qui en contient.
+ */
+
 private fun lsGet(key: String): String? = js("window.localStorage.getItem(key)")
 private fun lsSet(key: String, value: String) { js("window.localStorage.setItem(key, value)") }
 private fun notificationPermission(): String =
@@ -31,6 +37,11 @@ private fun showNotification(title: String, body: String) {
     js("new Notification(title, { body: body, tag: 'airbxl' })")
 }
 
+/**
+ * Services du navigateur : localStorage pour les réglages (préfixe « airbxl. »), notifications du
+ * navigateur, pas de capteurs ni de tâche de fond (les alertes ne marchent que onglet ouvert : c'est la
+ * boucle de 10 min de l'AppController qui vérifie).
+ */
 object WebPlatform : PlatformServices {
     private val scope = MainScope()
     private var reminder: Job? = null
@@ -74,6 +85,10 @@ object WebPlatform : PlatformServices {
     }
 }
 
+/**
+ * Démarrage du site : reprogramme un rappel de fermeture encore en attente (si la page a été rechargée
+ * entre-temps), retire le message « Chargement… », puis dessine l'appli Compose dans la balise #composeApp.
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     // Rappel de fermeture encore en attente (page rechargée)

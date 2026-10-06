@@ -16,6 +16,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource
  */
 @Configuration
 class SecurityConfig {
+    /** Qui a accès à quoi (voir l'en-tête de la classe) ; sans session ni cookie : chaque requête porte son jeton. */
     @Bean
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain = http
         .csrf { it.disable() } // API sans cookie : CSRF sans objet
@@ -28,6 +29,7 @@ class SecurityConfig {
         .oauth2ResourceServer { it.jwt { } }
         .build()
 
+    /** CORS : seuls le site AirBXL (et le dev local) peuvent appeler l'API depuis un navigateur. */
     @Bean
     fun corsConfigurationSource(props: AirbxlProperties): CorsConfigurationSource =
         UrlBasedCorsConfigurationSource().apply {

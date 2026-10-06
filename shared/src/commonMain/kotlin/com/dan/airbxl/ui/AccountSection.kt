@@ -48,6 +48,10 @@ fun AccountSection(c: AppController) {
 /** Mot de passe : mêmes bornes que le serveur (AuthService), pour un retour immédiat. */
 private const val MIN_PASSWORD = 10
 
+/**
+ * Formulaire de connexion / création de compte. Les boutons ne s'activent qu'avec une adresse plausible
+ * et un mot de passe assez long : l'utilisateur voit tout de suite ce qui manque, sans aller-retour serveur.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoginForm(c: AppController) {
@@ -99,6 +103,7 @@ private fun LoggedInActions(c: AppController) {
     }
 }
 
+/** Formulaire « nouveau mot de passe », affiché quand l'appli est ouverte par le lien reçu par e-mail. */
 @Composable
 private fun NewPasswordForm(c: AppController) {
     var password by remember { mutableStateOf("") }
@@ -116,6 +121,7 @@ private fun NewPasswordForm(c: AppController) {
     }
 }
 
+/** Message de résultat de la dernière action de compte (succès ou erreur), discret, sous les boutons. */
 @Composable
 private fun AccountMessage(c: AppController) {
     c.accountMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }

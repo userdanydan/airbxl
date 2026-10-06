@@ -13,6 +13,7 @@ import java.time.Duration
  * alerte : fenêtres ouvertes (surveillance du rouge, rappel de fermeture), nouvel abonnement, réglages.
  */
 fun interface CronWaker {
+    /** Demande un passage du cron au prochain déclenchement. */
     fun wakeSoon()
 }
 

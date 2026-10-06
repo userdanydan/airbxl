@@ -59,6 +59,7 @@ class TickService(
         const val MIN_SLEEP_MS = 5 * 60_000L
     }
 
+    /** Un passage : ménage, puis conseil et alertes de chaque abonné, puis heure du prochain passage utile. */
     fun tick(): TickReport {
         val now = clock.millis()
         // Ménage d'abord : il doit avoir lieu même si les sources de données sont en panne.

@@ -15,11 +15,13 @@ import org.springframework.transaction.annotation.Transactional
 class UserStore(private val jdbc: JdbcClient) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
+    /** Réglages de l'utilisateur (null s'il n'en a jamais enregistré, ou s'ils sont illisibles). */
     fun settings(uid: String): Settings? =
         jdbc.sql("select data::text from user_settings where uid = ?").param(uid)
             .query(String::class.java).optional().orElse(null)
             ?.let { runCatching { json.decodeFromString<Settings>(it) }.getOrNull() }
 
+    /** Enregistre (ou remplace) les réglages. */
     fun saveSettings(uid: String, s: Settings) {
         jdbc.sql(
             """insert into user_settings(uid, data, updated_at) values (?, ?::jsonb, now())
@@ -27,11 +29,13 @@ class UserStore(private val jdbc: JdbcClient) {
         ).params(uid, json.encodeToString(Settings.serializer(), s)).update()
     }
 
+    /** État des alertes de l'utilisateur. */
     fun alertState(uid: String): AlertState? =
         jdbc.sql("select data::text from alert_states where uid = ?").param(uid)
             .query(String::class.java).optional().orElse(null)
             ?.let { runCatching { json.decodeFromString<AlertState>(it) }.getOrNull() }
 
+    /** Enregistre l'état des alertes (après chaque passage du cron et chaque action fenêtres). */
     fun saveAlertState(uid: String, s: AlertState) {
         jdbc.sql(
             """insert into alert_states(uid, data, updated_at) values (?, ?::jsonb, now())
@@ -48,14 +52,17 @@ class UserStore(private val jdbc: JdbcClient) {
         ).params(listOf(sub.uid, sub.kind.name, sub.endpoint, sub.p256dh, sub.auth)).update()
     }
 
+    /** Désabonnement demandé par l'utilisateur (seulement ses propres appareils). */
     fun deleteSubscription(uid: String, endpoint: String) {
         jdbc.sql("delete from push_subscriptions where uid = ? and endpoint = ?").params(uid, endpoint).update()
     }
 
+    /** Suppression d'un abonnement expiré, signalé par le service de push (quel que soit son propriétaire). */
     fun deleteSubscription(endpoint: String) {
         jdbc.sql("delete from push_subscriptions where endpoint = ?").param(endpoint).update()
     }
 
+    /** Appareils de l'utilisateur, dans l'ordre d'abonnement. */
     fun subscriptions(uid: String): List<PushSubscription> =
         jdbc.sql("select uid, kind, endpoint, p256dh, auth from push_subscriptions where uid = ? order by id")
             .param(uid)

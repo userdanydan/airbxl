@@ -11,6 +11,7 @@ data class SensorReading(
     val humidity: Double? = null,
     val pressure: Double? = null,
 ) {
+    /** Conditions intérieures utilisables seulement si le téléphone mesure les DEUX (température et humidité). */
     fun toIndoorOrNull(): Indoor? =
         if (temperature != null && humidity != null) Indoor(temperature, humidity) else null
 }
@@ -29,8 +30,11 @@ interface PlatformServices {
     /** true si les alertes continuent quand l'appli est fermée. */
     val supportsBackgroundAlerts: Boolean
 
+    /** L'utilisateur a-t-il autorisé les notifications ? (sinon : bouton « Autoriser » dans les réglages) */
     fun notificationsAllowed(): Boolean
+    /** Demande l'autorisation au système (boîte de dialogue Android ou du navigateur). */
     fun requestNotificationPermission()
+    /** Affiche une notification (déjà traduite). */
     fun notify(message: AlertMessage)
 
     /** (Re)programme la vérification périodique en arrière-plan. */

@@ -41,8 +41,17 @@ import com.dan.airbxl.logic.Zone
 import com.dan.airbxl.nowMs
 import kotlin.math.roundToInt
 
+/*
+ * Écran « Prévisions » : la qualité d'aération heure par heure sur 36 h, pour voir d'un coup d'œil
+ * les bons et les mauvais moments, et comprendre pourquoi le plan a choisi tel créneau.
+ */
+
 private const val CHART_HOURS = 36
 
+/**
+ * Écran « Prévisions » : une barre par heure sur 36 h (hauteur = score, couleur = zone, triangle = aération
+ * planifiée), puis le détail de l'heure touchée. Par défaut, la première aération planifiée est sélectionnée.
+ */
 @Composable
 fun ForecastScreen(c: AppController) {
     val t = LocalTr.current
@@ -67,6 +76,10 @@ fun ForecastScreen(c: AppController) {
     forecast.getOrNull(selected)?.let { HourDetail(it, it.hour.timeMs in planned) }
 }
 
+/**
+ * Graphique dessiné à la main sur un Canvas (pas de bibliothèque de graphiques : une dépendance de moins,
+ * et le même rendu sur Android et le web). Toucher le graphique sélectionne la barre sous le doigt.
+ */
 @Composable
 private fun ScoreChart(
     forecast: List<HourAdvice>,
@@ -154,6 +167,7 @@ private fun HourAxis(forecast: List<HourAdvice>) {
 /** Largeur minimale d'une étiquette d'heure (« 14:00 » en labelSmall + marge). */
 private val MIN_LABEL_WIDTH = 40.dp
 
+/** Légende des couleurs, avec le nom de chaque zone (la couleur seule ne suffit pas). */
 @Composable
 private fun Legend() {
     val t = LocalTr.current
@@ -167,6 +181,7 @@ private fun Legend() {
     }
 }
 
+/** Résumé : combien d'heures idéales, acceptables et à éviter sur la période. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ZoneSummary(forecast: List<HourAdvice>) {
@@ -183,6 +198,10 @@ private fun ZoneSummary(forecast: List<HourAdvice>) {
     }
 }
 
+/**
+ * Détail d'une heure : titre (« Demain 07:00 — Idéal (82/100) »), météo et polluants prévus, raisons du
+ * conseil, et rappel que l'air prévu est le modèle CAMS recalé sur la mesure IRCELINE.
+ */
 @Composable
 private fun HourDetail(h: HourAdvice, planned: Boolean) {
     val t = LocalTr.current

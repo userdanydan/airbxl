@@ -37,6 +37,7 @@ moment le moins pollué). Durée : 15 min (doux), 8–10 min (froid), raccourcie
 | `e2e/` | Tests Playwright sur le site |
 | `i18n/` | Textes de l'appli : `messages_fr/nl/en.properties` |
 
+**Pour comprendre le code : `docs/LIRE-LE-CODE.md`** (l'appli racontée de la donnée à la notification, et l'ordre de lecture des fichiers).
 Détails (tests, conventions, déploiement) : `CLAUDE.md`. Revues critiques successives : `docs/revues/`.
 
 ## Lancer

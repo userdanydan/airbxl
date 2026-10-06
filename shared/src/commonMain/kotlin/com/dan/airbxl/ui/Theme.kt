@@ -10,6 +10,13 @@ import com.dan.airbxl.logic.AlertEngine
 import com.dan.airbxl.i18n.Tr
 import com.dan.airbxl.logic.Zone
 
+/*
+ * Apparence : couleurs de l'appli (clair / sombre selon le système) et couleurs qui portent un sens
+ * (zones, indice BelAQI). Règle d'accessibilité : une couleur n'est jamais la seule information,
+ * elle accompagne toujours un libellé (« Idéal », « BelAQI 6 Tamelijk slecht »…).
+ */
+
+// Bleu de l'appli (comme la zone idéale) et vert secondaire ; fonds légèrement teintés pour les cartes.
 private val Light = lightColorScheme(
     primary = Color(0xFF1F6FB2),
     secondary = Color(0xFF3D7A5A),
@@ -26,6 +33,7 @@ private val Dark = darkColorScheme(
     surfaceVariant = Color(0xFF242B32),
 )
 
+/** Thème Material 3 de l'appli, clair ou sombre comme le téléphone / le navigateur. */
 @Composable
 fun AirTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
@@ -62,4 +70,5 @@ fun belAqiColor(level: Int): Color = when (level) {
     else -> Color(0xFF990099)
 }
 
+/** Texte lisible sur la pastille BelAQI : noir sur les jaunes / verts clairs (4 à 6), blanc ailleurs. */
 fun belAqiTextColor(level: Int): Color = if (level in 4..6) Color.Black else Color.White

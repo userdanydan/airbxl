@@ -34,6 +34,7 @@ fun requestLang(acceptLanguage: String?): Lang =
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class ApiErrorHandler {
+    /** Transforme une [ApiError] en réponse HTTP avec un message dans la langue demandée. */
     @ExceptionHandler(ApiError::class)
     fun handle(e: ApiError, request: HttpServletRequest): ResponseEntity<ProblemDetail> {
         // (@RequestHeader n'est pas disponible dans un @ExceptionHandler : on lit la requête.)

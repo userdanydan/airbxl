@@ -17,6 +17,24 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
+/*
+ * D'où viennent les données. Quatre sources publiques, gratuites et sans clé, interrogées en parallèle
+ * et fusionnées dans un `Snapshot` (« ce qu'on sait à cet instant ») :
+ *
+ *  1. IRCELINE, carte RIO-IFDM (WMS) : la qualité de l'air interpolée à l'adresse exacte, ~100 m de
+ *     résolution, et le BelAQI officiel. C'est la meilleure estimation de l'air « devant la fenêtre ».
+ *  2. IRCELINE, mesures des stations (API SOS) : valeurs horaires réelles des stations à moins de 8 km,
+ *     en secours de la carte, et pour l'utilisateur qui veut une station précise.
+ *  3. Open-Meteo : météo actuelle et prévision horaire (température, humidité, pluie, vent).
+ *  4. Open-Meteo Air Quality : prévision de pollution CAMS (Copernicus) et de pollen sur 3 jours.
+ *
+ * Seule la prévision CAMS permet de planifier, mais sa maille (~10 km) lisse les rues : on la RECALE sur
+ * la mesure actuelle, avec un écart qui s'estompe sur ~6 h (voir `corrected`).
+ *
+ * Organisation du fichier : position de référence ; DTO (formes exactes des réponses JSON, `internal`) ;
+ * modèle de l'appli (types propres utilisés partout ailleurs) ; AirRepository (téléchargement et fusion).
+ */
+
 /** Position de référence : domicile à Anderlecht. */
 const val LOCATION_NAME = "Anderlecht"
 const val LOCATION_LAT = 50.835504
@@ -128,6 +146,7 @@ internal data class OmAirHourly(
 
 // ---------- Modèle applicatif ----------
 
+/** Dernière mesure d'une station IRCELINE pour un polluant, avec sa distance à la position de référence. */
 data class StationReading(
     val stationId: Int,
     val stationLabel: String,
@@ -152,11 +171,13 @@ data class MeasuredPollutant(
         return readings.indices.sumOf { readings[it].value * weights[it] } / weights.sum()
     }
 
+    /** Heure de la mesure la plus récente (« mesure de 11:00 » dans l'appli). */
     fun timestampFor(stationId: Int?): Long? =
         (if (stationId == null) readings else readings.filter { it.stationId == stationId })
             .maxOfOrNull { it.timestampMs }
 }
 
+/** Concentrations en µg/m³ des 4 polluants du BelAQI ; null = donnée indisponible (jamais 0 par défaut). */
 data class AirValues(
     val pm25: Double?,
     val pm10: Double?,
@@ -164,6 +185,7 @@ data class AirValues(
     val o3: Double?,
 )
 
+/** Pollen par espèce, en grains/m³ (prévision CAMS). */
 data class Pollen(
     val alder: Double,
     val birch: Double,
@@ -174,6 +196,7 @@ data class Pollen(
     val max: Double get() = maxOf(alder, birch, grass, mugwort, ragweed)
 }
 
+/** Météo observée à l'instant (Open-Meteo, mise à jour toutes les 15 min). */
 data class CurrentWeather(
     val timeMs: Long,
     val temperature: Double,
@@ -186,6 +209,7 @@ data class CurrentWeather(
     val windGusts: Double,
 )
 
+/** Une heure de la prévision : météo prévue + air prévu (recalé) + pollen. Unité de base du Planner. */
 data class HourForecast(
     val timeMs: Long,
     val temperature: Double,
@@ -209,6 +233,11 @@ data class InterpolatedAir(
     val belAqi: Int?,
 )
 
+/**
+ * Tout ce qu'on sait à un instant, assemblé par [AirRepository.load] : météo actuelle, air mesuré
+ * (carte et stations), air du modèle, et prévision horaire. Immuable : un rafraîchissement produit un
+ * nouveau Snapshot. Les fonctions ci-dessous choisissent la meilleure source selon le réglage station.
+ */
 data class Snapshot(
     val fetchedAtMs: Long,
     val weather: CurrentWeather,
@@ -224,6 +253,7 @@ data class Snapshot(
             .distinctBy { it.stationId }
             .sortedBy { it.distanceKm }
 
+    /** Air mesuré par les stations : la station choisie, ou la moyenne pondérée des stations proches. */
     fun stationAir(stationId: Int?): AirValues = AirValues(
         pm25 = measured[Pollutant.PM25]?.valueFor(stationId),
         pm10 = measured[Pollutant.PM10]?.valueFor(stationId),
@@ -277,11 +307,27 @@ fun defaultHttpClient(): HttpClient = HttpClient {
     }
 }
 
+/**
+ * Télécharge les quatre sources et les fusionne. Le [client] HTTP est injectable : en production celui de
+ * [defaultHttpClient], dans les tests un client simulé qui rejoue des réponses réelles enregistrées
+ * (testdata/api).
+ *
+ * Politique de panne : les sources IRCELINE sont « bonus » (une panne donne des listes vides, on se
+ * rabat sur le modèle) ; les sources Open-Meteo sont indispensables (sans elles pas de prévision, donc
+ * pas de plan) : leur panne lève [SourceUnavailableException], affichée à l'utilisateur.
+ */
 class AirRepository(
     private val client: HttpClient = defaultHttpClient(),
 ) {
+    // ignoreUnknownKeys : les API ajoutent des champs sans prévenir ; coerceInputValues : un null là où on
+    // attend une valeur par défaut prend la valeur par défaut au lieu de faire échouer tout le décodage.
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
+    /**
+     * Charge tout, EN PARALLÈLE (4 polluants IRCELINE + météo + modèle + 5 couches de carte : une dizaine
+     * de requêtes, qui prendraient plusieurs secondes l'une après l'autre). [nowMs] sert à écarter les
+     * mesures trop anciennes et les heures de prévision passées.
+     */
     suspend fun load(nowMs: Long): Snapshot = coroutineScope {
         val measured = Pollutant.entries.map { p -> async { p to fetchIrceline(p, nowMs) } }
         val weather = async { fetchWeather() }
@@ -297,6 +343,11 @@ class AirRepository(
         buildSnapshot(nowMs, w, a, interpolated.await(), measuredMap)
     }
 
+    /**
+     * Mesures d'un polluant par toutes les stations belges, réduites à celles qui comptent : à moins de
+     * [STATION_RADIUS_KM] et mesurées il y a moins de 3 h (certaines stations sont arrêtées depuis des mois
+     * mais restent dans l'API avec leur dernière valeur). Panne ou réponse illisible : liste vide.
+     */
     private suspend fun fetchIrceline(p: Pollutant, nowMs: Long): List<StationReading> = runCatching {
         val body = client.get(
             "https://geo.irceline.be/sos/api/v1/timeseries?phenomenon=${p.ircelineId}&expanded=true"
@@ -333,6 +384,10 @@ class AirRepository(
         else InterpolatedAir(values, index)
     }
 
+    /**
+     * Une couche de la carte RIO-IFDM (BelAQI, PM2.5…) lue au point exact, par une requête WMS « GetFeatureInfo »
+     * sur une minuscule zone autour de la position. Valeur absente ou négative (hors carte) : null.
+     */
     private suspend fun fetchRioLayer(layer: String): Double? = runCatching {
         val d = 0.0005
         val bbox = "${LOCATION_LON - d},${LOCATION_LAT - d},${LOCATION_LON + d},${LOCATION_LAT + d}"
@@ -351,6 +406,7 @@ class AirRepository(
         return hypot((lon - LOCATION_LON) * kmPerDegLon, (lat - LOCATION_LAT) * 110.57)
     }
 
+    /** Météo actuelle et prévision horaire sur 3 jours (instants en secondes Unix, UTC). */
     private suspend fun fetchWeather(): OmWeather {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$LOCATION_LAT&longitude=$LOCATION_LON" +
             "&current=temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m" +
@@ -359,6 +415,7 @@ class AirRepository(
         return json.decodeFromString(fetchPrimary("Open-Meteo", url))
     }
 
+    /** Modèle CAMS : pollution actuelle et prévue, pollen prévu, sur 3 jours. */
     private suspend fun fetchAirModel(): OmAir {
         val url = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$LOCATION_LAT&longitude=$LOCATION_LON" +
             "&current=pm10,pm2_5,nitrogen_dioxide,ozone" +
@@ -384,6 +441,11 @@ class AirRepository(
         return res.bodyAsText()
     }
 
+    /**
+     * Fusion des sources : référence « mesurée » = la carte à la position (sinon la moyenne pondérée des
+     * stations) ; prévision = météo Open-Meteo + air CAMS recalé sur cette référence ; on ne garde que
+     * l'heure en cours et les 47 suivantes.
+     */
     private fun buildSnapshot(
         nowMs: Long,
         w: OmWeather,
@@ -455,6 +517,7 @@ class AirRepository(
         )
     }
 
+    /** Pollen de l'heure [i] ; null si le modèle ne fournit pas de pollen (hors saison ou hors zone couverte). */
     private fun pollenAt(h: OmAirHourly, i: Int): Pollen? {
         if (h.grass_pollen.isEmpty()) return null
         return Pollen(

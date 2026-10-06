@@ -12,8 +12,13 @@ import java.time.Clock
 import java.time.Duration
 import java.util.UUID
 
+/** Réponse d'une connexion : jeton d'accès (15 min), jeton de rafraîchissement (30 j), durée de validité en secondes. */
 data class TokenPair(val accessToken: String, val refreshToken: String, val expiresIn: Long, val tokenType: String = "Bearer")
 
+/**
+ * Règles des comptes : inscription, connexion, sessions, mot de passe oublié. Chaque protection est
+ * commentée avec la menace qu'elle couvre. Les erreurs sont des [ApiError] (clé de traduction + statut HTTP).
+ */
 @Service
 class AuthService(
     private val accounts: AccountStore,
@@ -47,7 +52,9 @@ class AuthService(
     /** Hash d'un mot de passe aléatoire, pour égaliser le temps de réponse des e-mails inconnus. */
     private val dummyHash: String by lazy { passwords.encode(UUID.randomUUID().toString())!! }
 
+    /** Réponse unique pour « adresse inconnue » et « mauvais mot de passe » (ne pas révéler l'existence d'un compte). */
     private fun unauthorized() = ApiError(HttpStatus.UNAUTHORIZED, K.API_INVALID_CREDENTIALS)
+    /** Trop de tentatives (429). */
     private fun tooMany() = ApiError(HttpStatus.TOO_MANY_REQUESTS, K.SERVER_TOO_MANY_ATTEMPTS)
 
     /** Refuse (429) au-delà de [limit] événements par [window] pour cette IP et cette action. */
@@ -55,12 +62,14 @@ class AuthService(
         if (limiter.hit("$action:$ip", window) > limit) throw tooMany()
     }
 
+    /** 10 à 128 caractères : assez long contre la devinette, borné pour éviter un hachage BCrypt coûteux sur un texte géant. */
     private fun checkPassword(password: String) {
         if (password.length !in MIN_PASSWORD..MAX_PASSWORD) {
             throw ApiError(HttpStatus.BAD_REQUEST, K.SERVER_PASSWORD_LENGTH, MIN_PASSWORD, MAX_PASSWORD)
         }
     }
 
+    /** Crée le compte (adresse vérifiée, mot de passe haché) et ouvre une session ; 409 si l'adresse est déjà prise. */
     @Transactional
     fun register(email: String, password: String, ip: String = "local"): TokenPair {
         throttle("register", ip, REGISTRATIONS_PER_IP, Duration.ofHours(1))
@@ -122,6 +131,7 @@ class AuthService(
         return issue(row.uid, row.family)
     }
 
+    /** Ferme la session de ce jeton (toute la famille : les jetons déjà tournés aussi). */
     @Transactional
     fun logout(refreshToken: String) {
         val hash = tokens.hash(refreshToken)
@@ -156,6 +166,7 @@ class AuthService(
         accounts.revokeAllRefreshTokens(uid, now)
     }
 
+    /** Émet une paire de jetons pour une session ([family] : nouvelle à la connexion, conservée lors d'un rafraîchissement). */
     private fun issue(uid: String, family: UUID): TokenPair {
         val refresh = tokens.opaqueToken()
         accounts.saveRefreshToken(tokens.hash(refresh), uid, family, clock.instant().plus(REFRESH_TTL))

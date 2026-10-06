@@ -19,6 +19,7 @@ import javax.crypto.spec.SecretKeySpec
 
 const val JWT_ISSUER = "airbxl"
 
+/** Clé HMAC de signature, refusée si trop courte (le serveur ne démarre pas avec une clé faible). */
 fun jwtKey(secret: String): SecretKeySpec {
     require(secret.toByteArray().size >= 32) { "airbxl.jwt-secret doit faire au moins 32 octets" }
     return SecretKeySpec(secret.toByteArray(), "HmacSHA256")
@@ -43,6 +44,7 @@ class TokenService(props: AirbxlProperties, private val clock: Clock) {
 
     val accessTokenTtl: Duration = Duration.ofMinutes(15)
 
+    /** Jeton d'accès signé pour [uid], valable 15 min : court, pour limiter les dégâts s'il est volé. */
     fun accessToken(uid: String): String {
         val now = clock.instant()
         val claims = JwtClaimsSet.builder()

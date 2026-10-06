@@ -25,6 +25,11 @@ import com.dan.airbxl.i18n.Lang
 import com.dan.airbxl.i18n.lang
 import kotlin.math.roundToInt
 
+/**
+ * Écran « Réglages », du plus courant au plus rare : langue, compte, alertes, valeurs intérieures,
+ * santé, station de référence, puis l'explication complète des règles (« Comment ça marche »).
+ * Chaque modification est appliquée et enregistrée immédiatement (AppController.updateSettings).
+ */
 @Composable
 fun SettingsScreen(c: AppController) {
     val s = c.settings
@@ -108,6 +113,10 @@ private fun LanguagePicker(c: AppController) {
     }
 }
 
+/**
+ * Choix de la source de mesure : « Auto » (carte IRCELINE interpolée à l'adresse, le plus précis) ou une
+ * station proche précise. Affiché seulement quand les stations sont connues (après un chargement).
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StationPicker(c: AppController) {
@@ -134,6 +143,7 @@ private fun StationPicker(c: AppController) {
     }
 }
 
+/** Ligne « libellé + interrupteur » pour un réglage oui/non. */
 @Composable
 private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -142,6 +152,7 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
     }
 }
 
+/** Curseur avec son libellé et la valeur actuelle mise en forme (« 21,5° », « 07:00 »). */
 @Composable
 private fun LabeledSlider(
     label: String,

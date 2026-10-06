@@ -23,6 +23,7 @@ data class Issue(val text: String, val zone: Zone)
 /** Conditions intérieures (capteur du téléphone ou saisie manuelle). */
 data class Indoor(val temperature: Double, val humidity: Double)
 
+/** Conditions extérieures d'un moment, quelle que soit leur source (mesure actuelle ou prévision) : l'entrée d'[Advisor.evaluate]. */
 data class OutdoorConditions(
     val temperature: Double,
     val humidity: Double,
@@ -35,6 +36,7 @@ data class OutdoorConditions(
     val officialBelAqi: Int? = null,
 )
 
+/** Le conseil pour un moment : zone, score, raisons, et grandeurs calculées affichées à l'écran. */
 data class Advice(
     val zone: Zone,
     /** 0–100, cohérent avec la zone : bleu ≥ 75, jaune 40–74, rouge < 40. */
@@ -52,6 +54,7 @@ data class Advice(
     val suggestedMinutes: Int,
 )
 
+/** Une heure de prévision avec son conseil (une barre du graphique, un créneau candidat du Planner). */
 data class HourAdvice(val hour: HourForecast, val advice: Advice)
 
 /**
@@ -65,7 +68,13 @@ data class HourAdvice(val hour: HourForecast, val advice: Advice)
  */
 object Advisor {
 
-    /** Limites (µg/m³) : idéal (bleu) / acceptable (jaune). */
+    /**
+     * Limites (µg/m³) : idéal (bleu) / acceptable (jaune) ; au-delà de « jaune », rouge.
+     * Jaune ≈ lignes directrices OMS 2021 (exprimées en moyennes 24 h ou 8 h) ; bleu ≈ la moitié.
+     * Elles sont appliquées ici à des valeurs HORAIRES : c'est volontairement exigeant (une pointe
+     * d'une heure suffit à déclasser l'heure en question), puisque c'est précisément l'air de cette
+     * heure-là qui entre dans le logement.
+     */
     private class Limit(val blue: Double, val yellow: Double)
 
     private val limits = mapOf(
@@ -84,6 +93,7 @@ object Advisor {
         Pollutant.O3 to doubleArrayOf(25.0, 50.0, 70.0, 120.0, 160.0, 180.0, 240.0, 280.0, 320.0),
     )
 
+    /** Sous-indice BelAQI (1 = excellent … 10 = exécrable) d'un polluant ; null si pas de mesure. */
     fun subIndex(p: Pollutant, value: Double?): Int? {
         if (value == null) return null
         val t = thresholds.getValue(p)
@@ -91,6 +101,12 @@ object Advisor {
         return if (i == -1) 10 else i + 1
     }
 
+    /**
+     * Indice BelAQI calculé à partir des concentrations : comme l'indice officiel, c'est le PIRE des
+     * sous-indices (l'air vaut ce que vaut son polluant le plus mauvais). Sert quand l'indice officiel
+     * de la carte IRCELINE n'est pas disponible (station choisie à la main, prévision). Sans aucune
+     * donnée : 5 (moyen), valeur prudente plutôt qu'« excellent » par défaut.
+     */
     fun belAqi(air: AirValues): Int = listOfNotNull(
         subIndex(Pollutant.PM25, air.pm25),
         subIndex(Pollutant.PM10, air.pm10),
@@ -101,11 +117,18 @@ object Advisor {
     /** Pression de vapeur saturante (hPa), formule de Magnus. */
     private fun saturationVaporPressure(t: Double) = 6.112 * exp(17.62 * t / (243.12 + t))
 
-    /** Humidité absolue en g/m³. */
+    /**
+     * Humidité absolue en g/m³ : la quantité réelle d'eau dans l'air. C'est elle qui se conserve quand
+     * l'air entre et se réchauffe ; l'humidité RELATIVE (%) change avec la température.
+     */
     fun absoluteHumidity(t: Double, rh: Double): Double =
         216.7 * (rh / 100.0 * saturationVaporPressure(t)) / (273.15 + t)
 
-    /** HR qu'aurait l'air (t, rh) une fois amené à la température tTarget. */
+    /**
+     * Humidité relative qu'aurait l'air (t, rh) une fois amené à la température tTarget : c'est ce que
+     * l'aération apportera dans la pièce. Ex. : 5 °C / 90 % dehors → ~30 % à 21 °C (l'air froid et
+     * « humide » assèche un logement chauffé) ; 25 °C / 70 % dehors → ~85 % à 21 °C (risque de moisissures).
+     */
     fun relativeHumidityAt(t: Double, rh: Double, tTarget: Double): Double =
         (absoluteHumidity(t, rh) / absoluteHumidity(tTarget, 100.0) * 100.0).coerceIn(0.0, 100.0)
 
@@ -117,8 +140,13 @@ object Advisor {
     }
 
     /**
-     * Les textes des raisons sont rédigés dans la langue des réglages ([Settings.language]) :
-     * le même conseil part tel quel dans l'appli et dans les notifications du serveur.
+     * Le conseil pour un moment donné : chaque critère (air, humidité, température, météo, pollen) peut
+     * ajouter une raison jaune ou rouge ; la zone est la pire des raisons, et sans aucune raison c'est
+     * bleu. Le score 0–100 affine le classement à l'intérieur d'une zone (utile au Planner).
+     *
+     * [out] : conditions extérieures ; [indoor] : conditions intérieures (capteur ou saisie) ;
+     * [settings] : allergie, température souhaitée, langue. Les textes des raisons sont rédigés dans la
+     * langue des réglages : le même conseil part tel quel dans l'appli et dans les notifications du serveur.
      */
     fun evaluate(out: OutdoorConditions, indoor: Indoor, settings: Settings): Advice {
         val t = settings.tr
@@ -250,6 +278,7 @@ object Advisor {
     private fun dominantPollen(p: Pollen): Int =
         listOf(p.alder, p.birch, p.grass, p.mugwort, p.ragweed).withIndex().maxBy { it.value }.index
 
+    /** Conseil pour une heure de la PRÉVISION (air prévu par CAMS recalé, météo prévue). */
     fun forHour(h: HourForecast, indoor: Indoor, settings: Settings): Advice = evaluate(
         OutdoorConditions(
             temperature = h.temperature,
@@ -263,6 +292,10 @@ object Advisor {
         indoor, settings,
     )
 
+    /**
+     * Conseil pour MAINTENANT : mesures réelles plutôt que prévision (air IRCELINE à la position ou à la
+     * station choisie, météo actuelle, BelAQI officiel), la probabilité de pluie venant de l'heure en cours.
+     */
     fun now(s: Snapshot, indoor: Indoor, settings: Settings): Advice {
         val w = s.weather
         val firstHour = s.hourly.firstOrNull()

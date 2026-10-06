@@ -13,9 +13,15 @@ import org.springframework.boot.runApplication
 import org.springframework.context.annotation.Bean
 import java.time.Clock
 
+/**
+ * Démarrage du serveur Spring Boot et choix des implémentations (« beans ») : chaque `@Bean` ci-dessous
+ * dit quelle classe concrète utiliser pour une interface. Les tests remplacent certaines d'entre elles
+ * (horloge réglable, faux envoi de notifications et d'e-mails : voir TestInfra).
+ */
 @SpringBootApplication
 @ConfigurationPropertiesScan
 class AirbxlServerApplication {
+    /** Horloge de tout le serveur : injectée partout (jamais `Instant.now()` direct) pour que les tests puissent avancer le temps. */
     @Bean
     fun clock(): Clock = Clock.systemUTC()
 
@@ -23,6 +29,7 @@ class AirbxlServerApplication {
     @Bean
     fun airRepository(): AirRepository = AirRepository()
 
+    /** Envoi des notifications : pour l'instant journalisation seulement (Web Push à venir). */
     @Bean
     fun notifier(): Notifier = LoggingNotifier()
 
@@ -30,17 +37,21 @@ class AirbxlServerApplication {
     @Bean
     fun cronWaker(props: AirbxlProperties): CronWaker = HttpCronWaker(props.cronWakeUrl, props.cronSecret)
 
+    /** Hachage des mots de passe : BCrypt, préfixé ({bcrypt}…) pour pouvoir changer d'algorithme plus tard sans casser les anciens. */
     @Bean
     fun passwordEncoder(): PasswordEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder()
 
+    /** Vérification des jetons d'accès émis par ce serveur (voir TokenService). */
     @Bean
     fun jwtDecoder(props: AirbxlProperties, clock: Clock): JwtDecoder = airbxlJwtDecoder(props.jwtSecret, clock)
 
+    /** Envoi d'e-mails : SMTP si `spring.mail.host` est configuré, sinon simple avertissement dans les logs (sans le contenu). */
     @Bean
     fun mailer(sender: ObjectProvider<JavaMailSender>, props: AirbxlProperties): Mailer =
         sender.ifAvailable?.let { SmtpMailer(it, props.mailFrom) } ?: LoggingMailer()
 }
 
+/** Réglages propres à AirBXL (`airbxl.*` dans application.yaml), fournis par variables d'environnement en production. */
 @ConfigurationProperties("airbxl")
 data class AirbxlProperties(
     /** Secret partagé avec le service de cron (en-tête X-Cron-Secret). Vide = /jobs refusé. */
@@ -56,6 +67,7 @@ data class AirbxlProperties(
     val cronWakeUrl: String = "",
 )
 
+/** Point d'entrée du programme (java -jar server.jar). */
 fun main(args: Array<String>) {
     runApplication<AirbxlServerApplication>(*args)
 }

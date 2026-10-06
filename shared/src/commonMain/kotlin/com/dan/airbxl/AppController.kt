@@ -29,6 +29,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/*
+ * Le chef d'orchestre de l'appli (Android et web), en deux classes :
+ *
+ *  - AirChecker : la vérification complète « télécharger → conseiller → alerter », SANS interface. C'est
+ *    elle que la tâche de fond Android (Workers.kt) exécute toutes les ~15 min, appli fermée.
+ *  - AppController : ce que les écrans affichent et les actions de l'utilisateur. Ses champs sont des
+ *    `mutableStateOf` : quand l'un change, Compose redessine automatiquement les écrans qui le lisent.
+ *    Les écrans (ui/) ne contiennent donc aucune logique : ils lisent cet état et appellent ses fonctions.
+ *
+ * Toutes les règles viennent de :core (Advisor, Planner, AlertEngine) : ce fichier ne fait que les
+ * enchaîner, persister l'état sur l'appareil et parler à la plateforme (notifications, capteurs).
+ */
+
 /**
  * Vérification complète (téléchargement + calcul + alertes). Utilisée par l'UI,
  * par la boucle web et par la tâche de fond Android.
@@ -39,6 +52,10 @@ class AirChecker(
 ) {
     val settingsRepository = SettingsRepository(platform.store)
 
+    /**
+     * Vérification appli fermée (tâche de fond Android) : pas d'écran ni de capteur actif, donc
+     * l'intérieur est la dernière mesure de capteur si elle est récente, sinon la saisie manuelle.
+     */
     suspend fun runBackgroundCheck(): List<AlertMessage> {
         val snapshot = repository.load(nowMs())
         val indoor = lastIndoor() ?: settingsRepository.loadSettings().let {
@@ -47,14 +64,20 @@ class AirChecker(
         return processAlerts(snapshot, indoor)
     }
 
+    /** Télécharge un nouvel instantané (toutes les sources, en parallèle). */
     suspend fun load(): Snapshot = repository.load(nowMs())
 
+    /** Plan des 24 h pour ces conditions, en tenant compte de la dernière aération déclarée. */
     fun plan(snapshot: Snapshot, indoor: Indoor, settings: Settings, state: AlertState): Plan =
         Planner.plan(
             Advisor.forecast(snapshot, indoor, settings), nowMs(),
             settings, state.lastAiredMs,
         )
 
+    /**
+     * Applique AlertEngine, enregistre le nouvel état, puis envoie les notifications (si autorisées) et
+     * le rappel de fermeture échu. Renvoie les messages, que l'écran peut aussi afficher.
+     */
     fun processAlerts(snapshot: Snapshot, indoor: Indoor): List<AlertMessage> {
         val settings = settingsRepository.loadSettings()
         val previous = settingsRepository.loadState()
@@ -79,6 +102,10 @@ class AirChecker(
         if (settingsRepository.loadSettings().closeReminder) platform.notify(AlertEngine.closeReminderMessage(settingsRepository.loadSettings().tr))
     }
 
+    /**
+     * Mémorise la dernière mesure du capteur d'ambiance, horodatée, pour la tâche de fond (qui n'a pas
+     * accès aux capteurs en continu). Format texte simple « temp;humidité;instant » : une seule valeur.
+     */
     fun saveLastIndoor(indoor: Indoor) {
         platform.store.put("last_indoor", "${indoor.temperature};${indoor.humidity};${nowMs()}")
     }
@@ -93,6 +120,10 @@ class AirChecker(
     }
 }
 
+/**
+ * État et actions de l'interface. Créé une fois par App() ; [scope] est celui de l'écran (les tâches
+ * s'arrêtent quand l'appli se ferme). [repository] et [accountApi] sont injectables pour les tests.
+ */
 class AppController(
     val platform: PlatformServices,
     private val scope: CoroutineScope,
@@ -122,19 +153,29 @@ class AppController(
         return stored.copy(language = Lang.fromSystem(platform.languageTag).code).also(settingsRepo::saveSettings)
     }
 
+    /** Changement de langue (sélecteur des réglages) : tout l'écran se redessine dans la nouvelle langue. */
     fun setLanguage(lang: Lang) = updateSettings { it.copy(language = lang.code) }
+
+    // ---------- État affiché par les écrans (chaque changement redessine ce qui le lit) ----------
+
+    /** Mémoire des alertes (fenêtres ouvertes, rappel prévu…). */
     var alertState by mutableStateOf(settingsRepo.loadState())
         private set
+    /** Dernières données téléchargées ; null avant le premier chargement réussi. */
     var snapshot by mutableStateOf<Snapshot?>(null)
         private set
+    /** Téléchargement en cours (barre de progression). */
     var loading by mutableStateOf(false)
         private set
+    /** Message d'erreur à afficher (déjà traduit), null si tout va bien. */
     var error by mutableStateOf<String?>(null)
         private set
+    /** Dernière lecture des capteurs du téléphone (valeurs nulles s'il n'en a pas). */
     var sensor by mutableStateOf(SensorReading())
         private set
     var notificationsAllowed by mutableStateOf(platform.notificationsAllowed())
         private set
+    /** Dernières notifications produites (pour les afficher aussi dans l'appli). */
     var lastMessages by mutableStateOf<List<AlertMessage>>(emptyList())
         private set
 
@@ -145,7 +186,7 @@ class AppController(
         private set
     var accountBusy by mutableStateOf(false)
         private set
-    /** Dernier message à montrer dans la carte « Compte » (succès ou erreur, déjà en français). */
+    /** Dernier message à montrer dans la carte « Compte » (succès ou erreur, déjà traduit). */
     var accountMessage by mutableStateOf<String?>(null)
         private set
     /** Jeton du lien « mot de passe oublié » (web : `#reset=…`) ; affiche le formulaire de nouveau mot de passe. */
@@ -156,16 +197,30 @@ class AppController(
     internal var settingsSync: Job? = null
         private set
 
+    // ---------- Valeurs calculées ----------
+    // Recalculées à chaque lecture à partir de l'état : jamais de copie à tenir à jour, et changer un
+    // réglage (allergie, température souhaitée…) met immédiatement à jour conseil, prévision et plan.
+
+    /** Intérieur mesuré par le téléphone, s'il a les deux capteurs (température et humidité). */
     val sensorIndoor: Indoor? get() = sensor.toIndoorOrNull()
 
+    /** Intérieur retenu pour les calculs : capteurs si disponibles et autorisés, sinon saisie manuelle. */
     val indoor: Indoor
         get() = sensorIndoor.takeIf { settings.useDeviceSensors }
             ?: Indoor(settings.manualIndoorTemperature, settings.manualIndoorHumidity)
 
+    /** Conseil du moment (carte « Maintenant »). */
     val advice: Advice? get() = snapshot?.let { Advisor.now(it, indoor, settings) }
+    /** Conseil heure par heure (écran « Prévisions »). */
     val forecast: List<HourAdvice> get() = snapshot?.let { Advisor.forecast(it, indoor, settings) } ?: emptyList()
+    /** Plan d'aération (carte « Plan »). */
     val plan: Plan? get() = snapshot?.let { checker.plan(it, indoor, settings, alertState) }
 
+    /**
+     * Démarrage (une fois, à l'ouverture de l'appli) : écoute des capteurs, récupération des réglages
+     * du compte, programmation de la tâche de fond (Android), puis rafraîchissement toutes les 10 min
+     * tant que l'appli est ouverte (sur le web, c'est la seule source d'alertes).
+     */
     fun start() {
         scope.launch { platform.sensors.collect { sensor = it } }
         // Connecté : on récupère les réglages éventuellement modifiés sur un autre appareil.
@@ -179,6 +234,7 @@ class AppController(
         }
     }
 
+    /** Télécharge, recalcule et traite les alertes ; en cas d'échec, garde les données précédentes. */
     suspend fun refresh() {
         loading = true
         error = null
@@ -201,6 +257,7 @@ class AppController(
         }
     }
 
+    /** Bouton « Actualiser » : lance [refresh] sans bloquer l'écran. */
     fun refreshAsync() {
         scope.launch { refresh() }
     }
@@ -245,11 +302,13 @@ class AppController(
         tr(K.ACCOUNT_MSG_LOGGED_IN)
     }
 
+    /** Déconnexion : la session est fermée sur le serveur ; l'appli garde les réglages de l'appareil. */
     fun logout(): Job = accountAction {
         account.logout()
         tr(K.ACCOUNT_MSG_LOGGED_OUT)
     }
 
+    /** Suppression définitive du compte et de ses données sur le serveur (droit à l'effacement). */
     fun deleteAccount(): Job = accountAction {
         account.deleteAccount()
         tr(K.ACCOUNT_MSG_DELETED)
@@ -261,12 +320,14 @@ class AppController(
         tr(K.ACCOUNT_MSG_RESET_SENT)
     }
 
+    /** Nouveau mot de passe choisi via le lien reçu par e-mail ; ferme toutes les sessions du compte. */
     fun confirmPasswordReset(newPassword: String): Job = accountAction {
         account.confirmPasswordReset(requireNotNull(resetToken), newPassword)
         resetToken = null
         tr(K.ACCOUNT_MSG_PASSWORD_CHANGED)
     }
 
+    /** Applique les réglages venus du serveur : écran, stockage local et tâche de fond. */
     private fun applyServerSettings(s: Settings) {
         settings = s
         settingsRepo.saveSettings(s)
@@ -294,6 +355,7 @@ class AppController(
         }
     }
 
+    /** Bouton « Autoriser les notifications » : demande au système, puis surveille la réponse. */
     fun requestNotifications() {
         platform.requestNotificationPermission()
         scope.launch {
@@ -306,6 +368,10 @@ class AppController(
         }
     }
 
+    /**
+     * Bouton « J'ouvre les fenêtres » : mémorise l'ouverture (surveillance du passage au rouge, plan suivant
+     * ~12 h plus tard) et programme le rappel de fermeture après [minutes] (durée conseillée affichée).
+     */
     fun markWindowsOpened(minutes: Int?) {
         val now = nowMs()
         val closeAt = if (settings.closeReminder && minutes != null) now + minutes * 60_000L else null
@@ -314,12 +380,14 @@ class AppController(
         platform.scheduleCloseReminder(closeAt)
     }
 
+    /** Bouton « J'ai fermé les fenêtres » : fin de la surveillance, rappel annulé. */
     fun markWindowsClosed() {
         alertState = settingsRepo.loadState().copy(windowsOpenSinceMs = null, plannedCloseAtMs = null)
         settingsRepo.saveState(alertState)
         platform.scheduleCloseReminder(null)
     }
 
+    /** Bouton « Envoyer une notification test » : vérifier que les notifications arrivent bien. */
     fun testNotification() {
         platform.notify(
             AlertMessage(tr(K.ALERT_TEST_TITLE), tr(K.ALERT_TEST_BODY), AlertMessage.Kind.OPEN)

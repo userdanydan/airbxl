@@ -32,6 +32,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import java.util.concurrent.TimeUnit
 
+/**
+ * Services Android pour l'appli partagée : stockage (SharedPreferences), capteurs d'ambiance du téléphone,
+ * notifications (canal « Alertes fenêtres »), et tâches de fond WorkManager (vérification toutes les
+ * ~15 min même appli fermée, rappel de fermeture à heure précise).
+ */
 class AndroidPlatform(
     context: Context,
     /** Fourni par l'activité pour demander la permission de notification (Android 13+). */
@@ -108,6 +113,10 @@ class AndroidPlatform(
         }
     }
 
+    /**
+     * Vérification périodique (WorkManager, ~15 min, minimum imposé par Android) seulement si au moins une
+     * alerte est activée et avec du réseau ; sinon on l'annule pour économiser la batterie.
+     */
     override fun scheduleBackgroundChecks(enabled: Boolean) {
         if (!enabled) {
             workManager.cancelUniqueWork(AirCheckWorker.NAME)
@@ -119,6 +128,7 @@ class AndroidPlatform(
         workManager.enqueueUniquePeriodicWork(AirCheckWorker.NAME, ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
+    /** Rappel de fermeture : tâche unique programmée à l'heure dite (remplace la précédente ; null = annuler). */
     override fun scheduleCloseReminder(atMs: Long?) {
         if (atMs == null) {
             workManager.cancelUniqueWork(CloseReminderWorker.NAME)

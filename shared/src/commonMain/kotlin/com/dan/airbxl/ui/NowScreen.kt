@@ -37,6 +37,13 @@ import com.dan.airbxl.logic.Zone
 import com.dan.airbxl.nowMs
 import kotlin.math.roundToInt
 
+/*
+ * Écran « Maintenant » et petits composants d'affichage partagés avec les autres écrans
+ * (SectionCard, Metric, ZoneDot, AdviceDetails, dayAndTime, countdown, weatherDescription).
+ * Aucun calcul métier ici : tout vient de l'AppController (advice, plan, snapshot).
+ */
+
+/** Carte de section réutilisée par tous les écrans : titre, sous-titre facultatif (source, explication), contenu. */
 @Composable
 fun SectionCard(title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Card(
@@ -54,6 +61,7 @@ fun SectionCard(title: String, subtitle: String? = null, content: @Composable Co
     }
 }
 
+/** Une valeur avec son libellé au-dessus (« Humidité / 55 % »), alignée en colonnes dans les cartes. */
 @Composable
 fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier) {
@@ -62,6 +70,11 @@ fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Écran « Maintenant », de haut en bas par ordre d'importance : la décision (zone + pourquoi + bouton
+ * fenêtres), le plan de la journée, puis le détail des données (air, météo, intérieur) pour qui veut
+ * comprendre ou vérifier.
+ */
 @Composable
 fun NowScreen(c: AppController) {
     val t = LocalTr.current
@@ -78,6 +91,7 @@ fun NowScreen(c: AppController) {
     IndoorCard(c, advice)
 }
 
+/** Pastille de couleur d'une zone (toujours à côté d'un texte : la couleur seule ne suffit pas). */
 @Composable
 fun ZoneDot(zone: Zone, size: Int = 12) {
     Box(Modifier.size(size.dp).background(zoneColor(zone), CircleShape))
@@ -104,6 +118,7 @@ fun AdviceDetails(advice: Advice) {
     }
 }
 
+/** La carte principale : zone actuelle en grand, score 0–100, raisons et bouton fenêtres, sur fond teinté de la zone. */
 @Composable
 private fun ZoneCard(c: AppController, advice: Advice) {
     val t = LocalTr.current
@@ -137,6 +152,11 @@ private fun ZoneCard(c: AppController, advice: Advice) {
     }
 }
 
+/**
+ * Fenêtres fermées : bouton « J'ouvre les fenêtres (~N min) » avec la durée conseillée pour ce moment.
+ * Ouvertes : depuis quand, heure du rappel de fermeture, et bouton « J'ai fermé ». Déclarer l'ouverture
+ * active la surveillance (alerte si l'air passe au rouge) et décale le plan suivant de ~12 h.
+ */
 @Composable
 private fun WindowStateRow(c: AppController, advice: Advice) {
     val t = LocalTr.current
@@ -179,6 +199,7 @@ fun countdown(ms: Long, nowMs: Long, t: Tr): String {
     }
 }
 
+/** Carte « Plan d'aération » : les 1 ou 2 aérations prévues (jour, heure, durée, zone, compte à rebours) et l'explication du choix. */
 @Composable
 private fun PlanCard(c: AppController) {
     val s = c.snapshot ?: return
@@ -208,6 +229,11 @@ private fun PlanCard(c: AppController) {
     }
 }
 
+/**
+ * Carte « Qualité de l'air » : source utilisée (carte interpolée, station choisie ou stations proches),
+ * heure de la mesure, BelAQI avec sa couleur officielle, et les 4 polluants. Un astérisque signale une
+ * valeur venant du modèle CAMS faute de mesure récente.
+ */
 @Composable
 private fun AirCard(c: AppController) {
     val s = c.snapshot ?: return
@@ -253,6 +279,7 @@ private fun AirCard(c: AppController) {
     }
 }
 
+/** Un polluant : pastille de son sous-indice BelAQI, nom, valeur en µg/m³ (avec * si valeur du modèle). */
 @Composable
 private fun PollutantMetric(p: Pollutant, value: Double?, measured: Boolean, modifier: Modifier) {
     val idx = Advisor.subIndex(p, value)
@@ -273,6 +300,7 @@ private fun PollutantMetric(p: Pollutant, value: Double?, measured: Boolean, mod
     }
 }
 
+/** Carte « Météo extérieure » (Open-Meteo) : les grandeurs qui entrent dans le conseil, plus le ciel en clair. */
 @Composable
 private fun WeatherCard(c: AppController, advice: Advice) {
     val s = c.snapshot ?: return
@@ -296,6 +324,10 @@ private fun WeatherCard(c: AppController, advice: Advice) {
     }
 }
 
+/**
+ * Carte « Intérieur » : valeurs utilisées (capteurs ou saisie) et humidité attendue après aération.
+ * Compare les humidités ABSOLUES pour dire si aérer va assécher ou humidifier le logement.
+ */
 @Composable
 private fun IndoorCard(c: AppController, advice: Advice) {
     val t = LocalTr.current

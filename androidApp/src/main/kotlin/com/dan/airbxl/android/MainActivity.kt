@@ -9,6 +9,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import com.dan.airbxl.ui.App
 
+/**
+ * Écran unique de l'appli Android : il affiche l'interface Compose partagée (App) avec la plateforme
+ * Android. Il porte aussi la demande d'autorisation des notifications (Android 13+), qui doit être
+ * enregistrée par une activité.
+ */
 class MainActivity : ComponentActivity() {
 
     private val notificationPermission =

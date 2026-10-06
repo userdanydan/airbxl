@@ -45,6 +45,7 @@ class ApiException(val status: Int, message: String) : Exception(message)
 /** La session a expiré ou a été révoquée : l'utilisateur doit se reconnecter. */
 class NotLoggedInException(message: String) : Exception(message)
 
+/** Réponse du serveur à une connexion ou un rafraîchissement. */
 @Serializable
 internal data class TokenPair(val accessToken: String, val refreshToken: String, val expiresIn: Long = 0)
 
@@ -57,6 +58,10 @@ internal data class TokenPair(val accessToken: String, val refreshToken: String,
 @Serializable
 internal data class StoredSession(val email: String, val refreshToken: String)
 
+/**
+ * Client du compte. [store] : stockage de l'appareil (la session y survit au redémarrage) ; [client] et
+ * [baseUrl] : injectables pour les tests (faux serveur).
+ */
 class AccountApi(
     private val store: KeyValueStore,
     private val client: HttpClient = HttpClient(),
@@ -77,14 +82,17 @@ class AccountApi(
     /** Un seul rafraîchissement à la fois (voir [refresh]). */
     private val refreshLock = Mutex()
 
+    /** Session enregistrée sur l'appareil (relue à chaque rafraîchissement : un autre onglet a pu la changer). */
     private fun loadStoredSession(): StoredSession? = store.get(KEY)
         ?.let { runCatching { json.decodeFromString<StoredSession>(it) }.getOrNull() }
 
     /** Adresse du compte connecté, ou null. */
     val email: String? get() = session?.email
 
+    /** Crée un compte et ouvre une session ; [ApiException] avec le message du serveur en cas de refus. */
     suspend fun register(email: String, password: String) = authenticate("/auth/register", email, password)
 
+    /** Ouvre une session ; [ApiException] (« Identifiants invalides »…) en cas de refus. */
     suspend fun login(email: String, password: String) = authenticate("/auth/login", email, password)
 
     /** Révoque la session côté serveur (best effort : même hors ligne, on oublie la session locale). */
@@ -103,9 +111,11 @@ class AccountApi(
         post("/auth/password-reset/confirm", """{"token":${quote(token)},"newPassword":${quote(newPassword)}}""").orThrow()
     }
 
+    /** Réglages enregistrés sur le compte. */
     suspend fun fetchSettings(): Settings =
         json.decodeFromString(authorized { client.get("$baseUrl/api/me/settings") { bearer(it) } }.bodyAsText())
 
+    /** Envoie les réglages de l'appareil au compte. */
     suspend fun pushSettings(settings: Settings) {
         authorized {
             client.put("$baseUrl/api/me/settings") {
@@ -122,6 +132,7 @@ class AccountApi(
 
     // ---------- Mécanique de session ----------
 
+    /** Inscription ou connexion (même réponse) : enregistre la session obtenue. */
     private suspend fun authenticate(path: String, email: String, password: String) {
         val res = post(path, """{"email":${quote(email.trim())},"password":${quote(password)}}""").orThrow()
         val tokens = json.decodeFromString<TokenPair>(res.bodyAsText())
@@ -185,6 +196,7 @@ class AccountApi(
         return NotLoggedInException(t(K.API_SESSION_EXPIRED))
     }
 
+    /** Retient la session : jeton d'accès en mémoire, jeton de rafraîchissement sur l'appareil. */
     private fun save(s: StoredSession, access: String) {
         session = s
         accessToken = access
@@ -198,6 +210,7 @@ class AccountApi(
         store.put(KEY, "")
     }
 
+    /** POST JSON vers notre API, avec la langue courante. */
     private suspend fun post(path: String, body: String): HttpResponse =
         client.post("$baseUrl$path") { lang(); jsonBody(body) }
 
@@ -218,6 +231,7 @@ class AccountApi(
         })
     }
 
+    /** Jeton d'accès dans l'en-tête Authorization (+ langue). */
     private fun HttpRequestBuilder.bearer(token: String) {
         header("Authorization", "Bearer $token")
         lang()
@@ -226,6 +240,7 @@ class AccountApi(
     /** Le serveur choisit la langue de ses messages et de ses e-mails d'après cet en-tête. */
     private fun HttpRequestBuilder.lang() = header("Accept-Language", language().code)
 
+    /** Corps JSON déjà sérialisé. */
     private fun HttpRequestBuilder.jsonBody(body: String) {
         contentType(ContentType.Application.Json)
         setBody(body)

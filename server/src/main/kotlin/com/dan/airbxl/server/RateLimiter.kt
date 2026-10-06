@@ -33,6 +33,7 @@ class RateLimiter(private val clock: Clock) {
         events[key]?.count { it > now - window.toMillis() } ?: 0
     }
 
+    /** Oublie les événements d'une clé (ex. échecs de connexion effacés après un succès). */
     fun clear(key: String) = synchronized(events) { events.remove(key); Unit }
 
     /** Tests : repartir de zéro. */
