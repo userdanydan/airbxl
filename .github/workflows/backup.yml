@@ -9,7 +9,7 @@
 #
 # Restaurer : télécharger l'artefact, puis
 #   gpg --decrypt airbxl-AAAA-MM-JJ.dump.gpg > airbxl.dump
-#   pg_restore --clean --if-exists --no-owner -d "<URL de la base cible>" airbxl.dump
+#   pg_restore --clean --if-exists --no-owner --no-privileges -d "<URL de la base cible>" airbxl.dump
 name: Sauvegarde base
 
 on:
@@ -30,7 +30,9 @@ jobs:
         run: |
           set -euo pipefail
           # 1. Dump. pg_dump 18 sait sauvegarder une base de version égale ou inférieure (Neon : 17).
-          docker run --rm -e DATABASE_URL postgres:18-alpine sh -c 'pg_dump --format=custom --no-owner "$DATABASE_URL"' > airbxl.dump
+          #    --no-owner --no-privileges : sans les rôles propres à Neon (neon_superuser, cloud_admin), pour que
+          #    la copie se restaure dans N'IMPORTE QUEL Postgres (changement d'hébergeur, test local).
+          docker run --rm -e DATABASE_URL postgres:18-alpine sh -c 'pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL"' > airbxl.dump
           test -s airbxl.dump
 
           # 2. Une sauvegarde ne vaut que si elle se restaure : on la recharge dans une base vide
