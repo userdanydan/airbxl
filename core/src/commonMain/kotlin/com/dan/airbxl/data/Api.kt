@@ -1,6 +1,9 @@
 package com.dan.airbxl.data
 
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.statement.HttpResponse
+import io.ktor.http.isSuccess
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.async
@@ -257,8 +260,26 @@ data class Snapshot(
     }
 }
 
+/**
+ * Une source de données principale (Open-Meteo) a répondu par une erreur HTTP (429 quota, 5xx panne…)
+ * ou n'a pas répondu à temps. Distincte d'un JSON invalide : l'appli peut dire « source indisponible ».
+ */
+class SourceUnavailableException(val source: String, val status: Int?) :
+    Exception("$source indisponible" + (status?.let { " (HTTP $it)" } ?: ""))
+
+/**
+ * Client HTTP de production : délais bornés. Sans eux, une API lente bloquerait le rafraîchissement
+ * (appli) ou le passage du cron (serveur) indéfiniment.
+ */
+fun defaultHttpClient(): HttpClient = HttpClient {
+    install(HttpTimeout) {
+        connectTimeoutMillis = 10_000
+        requestTimeoutMillis = 20_000
+    }
+}
+
 class AirRepository(
-    private val client: HttpClient = HttpClient(),
+    private val client: HttpClient = defaultHttpClient(),
 ) {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
@@ -336,7 +357,7 @@ class AirRepository(
             "&current=temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m" +
             "&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m" +
             "&timezone=Europe%2FBrussels&forecast_days=3&timeformat=unixtime"
-        return json.decodeFromString(client.get(url).bodyAsText())
+        return json.decodeFromString(fetchPrimary("Open-Meteo", url))
     }
 
     private suspend fun fetchAirModel(): OmAir {
@@ -344,7 +365,24 @@ class AirRepository(
             "&current=pm10,pm2_5,nitrogen_dioxide,ozone" +
             "&hourly=pm10,pm2_5,nitrogen_dioxide,ozone,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen" +
             "&timezone=Europe%2FBrussels&forecast_days=3&timeformat=unixtime"
-        return json.decodeFromString(client.get(url).bodyAsText())
+        return json.decodeFromString(fetchPrimary("Open-Meteo Air Quality", url))
+    }
+
+    /**
+     * Sources principales (météo, modèle d'air) : sans elles pas de conseil, donc une panne doit
+     * remonter clairement. Statut HTTP vérifié avant de lire le corps (une page d'erreur HTML n'est pas
+     * du JSON) ; délai dépassé ou réseau coupé → même exception.
+     */
+    private suspend fun fetchPrimary(source: String, url: String): String {
+        val res: HttpResponse = try {
+            client.get(url)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw SourceUnavailableException(source, null)
+        }
+        if (!res.status.isSuccess()) throw SourceUnavailableException(source, res.status.value)
+        return res.bodyAsText()
     }
 
     private fun buildSnapshot(

@@ -28,10 +28,12 @@ class MeApiTest(
     @Autowired private val mvc: MockMvc,
     @Autowired private val jdbc: JdbcClient,
     @Autowired private val store: UserStore,
+    @Autowired private val clock: MutableClock,
 ) {
     @BeforeEach
     fun cleanDb() {
         jdbc.sql("truncate users cascade").update()
+        clock.ms = FIXTURE_NOW_MS // horloge partagée par toutes les classes de test (contexte Spring en cache)
         jdbc.createUser("alice")
         jdbc.createUser("bob")
     }

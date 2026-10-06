@@ -1,5 +1,6 @@
 package com.dan.airbxl.server
 
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -19,13 +20,13 @@ class AuthController(private val auth: AuthService) {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    fun register(@RequestBody c: Credentials): TokenPair = auth.register(c.email, c.password)
+    fun register(@RequestBody c: Credentials, req: HttpServletRequest): TokenPair = auth.register(c.email, c.password, clientIp(req))
 
     @PostMapping("/login")
-    fun login(@RequestBody c: Credentials): TokenPair = auth.login(c.email, c.password)
+    fun login(@RequestBody c: Credentials, req: HttpServletRequest): TokenPair = auth.login(c.email, c.password, clientIp(req))
 
     @PostMapping("/refresh")
-    fun refresh(@RequestBody r: RefreshRequest): TokenPair = auth.refresh(r.refreshToken)
+    fun refresh(@RequestBody r: RefreshRequest, req: HttpServletRequest): TokenPair = auth.refresh(r.refreshToken, clientIp(req))
 
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -33,8 +34,8 @@ class AuthController(private val auth: AuthService) {
 
     @PostMapping("/password-reset/request")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    fun requestReset(@RequestBody r: ResetRequest, @RequestHeader("Accept-Language", required = false) lang: String?) =
-        auth.requestPasswordReset(r.email, requestLang(lang))
+    fun requestReset(@RequestBody r: ResetRequest, @RequestHeader("Accept-Language", required = false) lang: String?, req: HttpServletRequest) =
+        auth.requestPasswordReset(r.email, requestLang(lang), clientIp(req))
 
     @PostMapping("/password-reset/confirm")
     @ResponseStatus(HttpStatus.NO_CONTENT)

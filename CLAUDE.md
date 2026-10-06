@@ -56,15 +56,19 @@ cd e2e && npm ci && npx playwright install chromium && npx playwright test
 ```
 
 ## CI
-`.github/workflows/ci.yml` (GitHub Actions), 3 jobs en parallèle sur push `main` et PR : `check` (core + shared + `assembleDebug`), `server` (tests Testcontainers + couverture + `bootJar`), `e2e`. Si la CI échoue, reproduire avec la même commande en local avant de corriger.
+`.github/workflows/ci.yml` (GitHub Actions) : 3 jobs en parallèle sur push `main` et PR — `check` (core + shared + `assembleDebug`), `server` (tests Testcontainers + couverture + `bootJar`), `e2e` — puis `deploy` (sur `main` uniquement, si `DEPLOY_ENABLED`). Après chaque mise en production : revue critique (skill `revue-post-deploiement`, archives dans `docs/revues/`). Si la CI échoue, reproduire avec la même commande en local avant de corriger.
 
 ## Déploiement (0 €, sans carte)
 | Brique | Où | Comment |
 |---|---|---|
 | Front Wasm | Cloudflare Pages (`airbxl`) | job `deploy` de la CI (après check + server + e2e, sur `main`) |
-| Cron */15 → `/jobs/tick` | Cloudflare Worker `cron/` | job `deploy` (secrets `API_URL`, `CRON_SECRET`) |
+| Cron */10 → `/jobs/tick` | Cloudflare Worker `cron/` | job `deploy` (secrets `API_URL`, `CRON_SECRET`) |
 | API | Render Free (`render.yaml`, Francfort) | Render construit `server/Dockerfile` lui-même quand la CI est verte (`checksPass`) |
 | Base | Neon Postgres (Francfort) | URL dans les variables Render ; migrations Flyway au démarrage |
+
+Sauvegarde : `.github/workflows/backup.yml` (lundi 03:17 UTC + à la demande), `pg_dump` chiffré GPG gardé 90 jours en artefact ; restauration décrite en tête du fichier. Mises à jour de dépendances : Dependabot (hebdo).
+
+Sécurité de l'API : limites par IP et blocage par couple (IP, adresse) en mémoire (`RateLimiter`, IP réelle = `CF-Connecting-IP`) ; un seul e-mail de réinitialisation / adresse / 5 min ; tolérance de 30 s à la réutilisation d'un refresh token (requêtes simultanées) ; jamais de contenu d'e-mail dans les logs.
 
 Secrets : GitHub (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CRON_SECRET`, variables `API_URL`, `DEPLOY_ENABLED`) et Render (base, `AIRBXL_JWT_SECRET`, `AIRBXL_CRON_SECRET`). Jamais dans le code ni dans le chat.
 

@@ -3,7 +3,10 @@ main = "worker.js"
 compatibility_date = "2026-10-01"
 
 [triggers]
-crons = ["*/15 * * * *"]
+# Toutes les 10 min : Render Free endort l'API après 15 min sans trafic. Un passage toutes les 15 min
+# tombait pile sur ce seuil (réveils de ~1 min observés) ; à 10 min l'API reste éveillée et les alertes
+# partent plus tôt. Gratuit : 144 déclenchements/jour, loin des 100 000 requêtes/jour du plan Workers.
+crons = ["*/10 * * * *"]
 
 [observability]
 enabled = true

@@ -120,4 +120,17 @@ class TickTest(
         val titles = notifier.sent.associate { (sub, msg) -> sub.uid to msg.title }
         assertEquals(mapOf("anna" to "Sluit de ramen", "tom" to "Close the windows"), titles)
     }
+
+    @Test
+    fun `le cron purge les jetons expirés, même quand les données sont en panne`() {
+        jdbc.createUser("alice")
+        val old = java.sql.Timestamp.from(java.time.Instant.ofEpochMilli(FIXTURE_NOW_MS - 3 * 24 * hour))
+        val future = java.sql.Timestamp.from(java.time.Instant.ofEpochMilli(FIXTURE_NOW_MS + 24 * hour))
+        jdbc.sql("insert into refresh_tokens(token_hash, uid, family, expires_at) values ('expiré', 'alice', gen_random_uuid(), ?)").param(old).update()
+        jdbc.sql("insert into refresh_tokens(token_hash, uid, family, expires_at) values ('valide', 'alice', gen_random_uuid(), ?)").param(future).update()
+        jdbc.sql("insert into password_reset_tokens(token_hash, uid, expires_at) values ('vieux', 'alice', ?)").param(old).update()
+
+        tick().andExpect(status().isOk).andExpect(jsonPath("$.purgedTokens").value(2))
+        assertEquals(listOf("valide"), jdbc.sql("select token_hash from refresh_tokens").query(String::class.java).list())
+    }
 }

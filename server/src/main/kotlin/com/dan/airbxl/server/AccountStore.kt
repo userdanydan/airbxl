@@ -10,8 +10,6 @@ data class Account(
     val uid: String,
     val email: String,
     val passwordHash: String,
-    val failedLogins: Int,
-    val lockedUntil: Instant?,
 )
 
 data class RefreshTokenRow(val uid: String, val family: UUID, val expiresAt: Instant, val revokedAt: Instant?)
@@ -30,28 +28,13 @@ class AccountStore(private val jdbc: JdbcClient) {
     }
 
     fun byEmail(email: String): Account? =
-        jdbc.sql("select uid, email, password_hash, failed_logins, locked_until from users where lower(email) = lower(?)")
+        jdbc.sql("select uid, email, password_hash from users where lower(email) = lower(?)")
             .param(email).query { rs, _ ->
-                Account(
-                    rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4),
-                    rs.getTimestamp(5)?.toInstant(),
-                )
+                Account(rs.getString(1), rs.getString(2), rs.getString(3))
             }.optional().orElse(null)
 
-    fun recordFailedLogin(uid: String, lockAfter: Int, lockUntil: Instant) {
-        jdbc.sql(
-            """update users set failed_logins = failed_logins + 1,
-               locked_until = case when failed_logins + 1 >= ? then ? else locked_until end
-               where uid = ?"""
-        ).params(lockAfter, Timestamp.from(lockUntil), uid).update()
-    }
-
-    fun resetFailedLogins(uid: String) {
-        jdbc.sql("update users set failed_logins = 0, locked_until = null where uid = ?").param(uid).update()
-    }
-
     fun updatePassword(uid: String, passwordHash: String) {
-        jdbc.sql("update users set password_hash = ?, failed_logins = 0, locked_until = null where uid = ?")
+        jdbc.sql("update users set password_hash = ? where uid = ?")
             .params(passwordHash, uid).update()
     }
 
@@ -82,6 +65,19 @@ class AccountStore(private val jdbc: JdbcClient) {
     fun revokeAllRefreshTokens(uid: String, at: Instant) {
         jdbc.sql("update refresh_tokens set revoked_at = ? where uid = ? and revoked_at is null")
             .params(Timestamp.from(at), uid).update()
+    }
+
+    /**
+     * Supprime les jetons qui ne servent plus à rien (expirés, ou révoqués depuis plus d'un jour : la
+     * détection de vol n'a besoin que des révocations récentes). Sans ça, les tables grossissent sans fin.
+     * Appelé à chaque passage du cron. Renvoie le nombre de lignes supprimées.
+     */
+    fun purgeExpiredTokens(now: Instant): Int {
+        val dayAgo = Timestamp.from(now.minus(java.time.Duration.ofDays(1)))
+        val refresh = jdbc.sql("delete from refresh_tokens where expires_at < ? or revoked_at < ?")
+            .params(dayAgo, dayAgo).update()
+        val reset = jdbc.sql("delete from password_reset_tokens where expires_at < ?").param(dayAgo).update()
+        return refresh + reset
     }
 
     fun savePasswordResetToken(hash: String, uid: String, expiresAt: Instant) {

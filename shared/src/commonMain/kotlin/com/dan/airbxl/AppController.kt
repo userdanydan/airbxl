@@ -189,8 +189,13 @@ class AppController(
             val msgs = checker.processAlerts(s, indoor)
             if (msgs.isNotEmpty()) lastMessages = msgs
             alertState = settingsRepo.loadState()
-        } catch (e: Throwable) {
-            error = tr(K.APP_LOAD_ERROR, e.message ?: e::class.simpleName)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // Message pour l'utilisateur, pas d'exception technique. Les données précédentes restent
+            // affichées, avec leur heure : un conseil d'il y a 20 min vaut mieux qu'un écran vide.
+            val previous = snapshot
+            error = if (previous != null) tr(K.APP_LOAD_ERROR_STALE, formatTime(previous.fetchedAtMs, previous.utcOffsetSeconds, tr))
+            else tr(K.APP_LOAD_ERROR)
         } finally {
             loading = false
         }

@@ -63,4 +63,20 @@ class AppControllerIntegrationTest {
         assertEquals(false, platform.backgroundChecks)
         assertEquals(false, SettingsRepository(platform.store).loadSettings().openAlerts)
     }
+
+    @Test
+    fun sourceEnPanneApresUnPremierChargementOnGardeLesDonneesAvecLeurHeure() = runTest {
+        var down = false
+        val app = AppController(FakePlatform(), backgroundScope, fixtureRepository { req ->
+            if (down && req.url.host == "api.open-meteo.com") respondError(HttpStatusCode.ServiceUnavailable) else null
+        })
+        app.refresh()
+        val before = app.snapshot
+        down = true
+
+        app.refresh()
+
+        assertEquals(before, app.snapshot) // conseil précédent toujours affiché
+        assertTrue(app.error!!.startsWith("Données non actualisées"), app.error)
+    }
 }

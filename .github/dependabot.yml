@@ -1,0 +1,15 @@
+# Mises à jour des dépendances, une fois par semaine, regroupées pour limiter le nombre de PR.
+# Chaque PR passe par la CI complète ; rien n'est fusionné automatiquement.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      gradle: { patterns: ["*"] }
+  - package-ecosystem: npm
+    directory: /e2e
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

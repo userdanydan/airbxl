@@ -17,10 +17,21 @@ class SmtpMailer(private val sender: JavaMailSender, private val from: String) :
     }
 }
 
-/** Sans SMTP configuré (dev) : le message est journalisé. */
+/**
+ * Sans SMTP configuré : l'e-mail n'est PAS envoyé, et on ne journalise ni son contenu ni l'adresse complète.
+ * Le corps peut contenir un secret (lien de réinitialisation = jeton valable 1 h) : l'écrire dans les logs
+ * donnerait l'accès au compte à quiconque lit les logs (hébergeur, outil de logs, capture d'écran…).
+ * Avertissement en WARN : en production, c'est une erreur de configuration (variables SPRING_MAIL_*).
+ */
 class LoggingMailer : Mailer {
     private val log = LoggerFactory.getLogger(javaClass)
     override fun send(to: String, subject: String, body: String) {
-        log.info("E-mail (non envoyé, SMTP absent) → {} : {}\n{}", to, subject, body)
+        log.warn("E-mail NON envoyé (SMTP non configuré) à {} : « {} »", maskEmail(to), subject)
     }
+}
+
+/** « dan@example.be » → « d***@example.be » : assez pour diagnostiquer, sans exposer l'adresse (RGPD). */
+fun maskEmail(email: String): String {
+    val at = email.indexOf('@')
+    return if (at <= 0) "***" else email.first() + "***" + email.substring(at)
 }

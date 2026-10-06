@@ -14,6 +14,7 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -169,5 +170,31 @@ class AccountApiTest {
     fun lesCaracteresSpeciauxDuMotDePasseSontEchappes() = runTest {
         runCatching { api().login("dan@example.be", "a\"b\\c") }
         assertEquals("a\"b\\c", Json.parseToJsonElement(server.lastBody).jsonObject["password"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun deuxRequetesSimultaneesNeFontQuUnSeulRafraichissement() = runTest {
+        api().login("dan@example.be", "bon-mot-de-passe")
+        val relance = api() // démarrage : pas de jeton d'accès en mémoire
+        server.requests.clear()
+
+        kotlinx.coroutines.coroutineScope {
+            listOf(async { relance.fetchSettings() }, async { relance.fetchSettings() }).forEach { it.await() }
+        }
+
+        assertEquals(1, server.requests.count { it == "POST /auth/refresh" }, server.requests.toString())
+        assertEquals("dan@example.be", relance.email)
+    }
+
+    @Test
+    fun unAutreOngletADejaFaitTournerLeJetonOnReprendLeSien() = runTest {
+        api().login("dan@example.be", "bon-mot-de-passe")
+        val ongletA = api()
+        val ongletB = api() // a lu la session avant que A ne la fasse tourner
+        ongletA.fetchSettings() // rafraîchit : l'ancien refresh token est consommé
+
+        ongletB.fetchSettings() // relit le stockage partagé au lieu de rejouer l'ancien jeton
+
+        assertEquals("dan@example.be", ongletB.email)
     }
 }

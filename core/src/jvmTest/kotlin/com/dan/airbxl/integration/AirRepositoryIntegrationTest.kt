@@ -59,4 +59,14 @@ class AirRepositoryIntegrationTest {
         }
         assertFails { repo.load(FIXTURE_NOW_MS) }
     }
+
+    @Test
+    fun quotaOuPageDErreurOpenMeteoDonneUneErreurDeSourceClaire() = runTest {
+        val repo = fixtureRepository { req ->
+            if (req.url.host == "air-quality-api.open-meteo.com") respondError(HttpStatusCode.TooManyRequests, "<html>quota</html>") else null
+        }
+        val e = kotlin.test.assertFailsWith<com.dan.airbxl.data.SourceUnavailableException> { repo.load(FIXTURE_NOW_MS) }
+        assertEquals("Open-Meteo Air Quality", e.source)
+        assertEquals(429, e.status)
+    }
 }

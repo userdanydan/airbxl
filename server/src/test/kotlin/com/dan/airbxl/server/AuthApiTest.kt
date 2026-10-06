@@ -29,6 +29,7 @@ class AuthApiTest(
     @Autowired private val jdbc: JdbcClient,
     @Autowired private val mailer: RecordingMailer,
     @Autowired private val clock: MutableClock,
+    @Autowired private val limiter: RateLimiter,
 ) {
     private val pwd = "correct-horse-battery"
 
@@ -37,6 +38,7 @@ class AuthApiTest(
         jdbc.sql("truncate users cascade").update()
         mailer.sent.clear()
         clock.ms = FIXTURE_NOW_MS
+        limiter.clearAll()
     }
 
     private fun postJson(url: String, body: String) =
@@ -45,8 +47,10 @@ class AuthApiTest(
     private fun register(email: String = "dan@example.be", password: String = pwd) =
         postJson("/auth/register", """{"email":"$email","password":"$password"}""")
 
-    private fun login(email: String = "dan@example.be", password: String = pwd) =
-        postJson("/auth/login", """{"email":"$email","password":"$password"}""")
+    private fun login(email: String = "dan@example.be", password: String = pwd, ip: String? = null) =
+        mvc.perform(post("/auth/login").contentType("application/json")
+            .apply { if (ip != null) header("CF-Connecting-IP", ip) }
+            .content("""{"email":"$email","password":"$password"}"""))
 
     private fun refresh(token: String) = postJson("/auth/refresh", """{"refreshToken":"$token"}""")
 
@@ -81,13 +85,43 @@ class AuthApiTest(
     }
 
     @Test
-    fun `compte bloqué 15 min après 5 échecs, même avec le bon mot de passe`() {
+    fun `5 échecs depuis une IP bloquent cette IP pour ce compte 15 min, même avec le bon mot de passe`() {
         register()
         repeat(5) { login(password = "mauvais-mot-de-passe").andExpect(status().isUnauthorized) }
         login().andExpect(status().isTooManyRequests)
 
         clock.ms += 16 * 60_000
         login().andExpect(status().isOk)
+    }
+
+    @Test
+    fun `un attaquant ne peut pas bloquer le compte d'autrui ni découvrir qu'il existe`() {
+        register()
+        repeat(5) { login(password = "mauvais-mot-de-passe", ip = "203.0.113.66").andExpect(status().isUnauthorized) }
+        login(ip = "203.0.113.66").andExpect(status().isTooManyRequests)
+        login(ip = "198.51.100.7").andExpect(status().isOk) // la vraie utilisatrice, depuis chez elle
+
+        // Adresse inconnue : même comportement (le 429 ne trahit pas l'existence d'un compte).
+        repeat(5) { login(email = "inconnu@example.be", password = "x".repeat(12), ip = "203.0.113.66").andExpect(status().isUnauthorized) }
+        login(email = "inconnu@example.be", password = "x".repeat(12), ip = "203.0.113.66").andExpect(status().isTooManyRequests)
+    }
+
+    @Test
+    fun `inscriptions limitées à 5 par heure et par IP`() {
+        repeat(5) { i -> register(email = "u$i@example.be").andExpect(status().isCreated) }
+        register(email = "u6@example.be").andExpect(status().isTooManyRequests)
+        clock.ms += 61 * 60_000
+        register(email = "u6@example.be").andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `un seul e-mail de réinitialisation par adresse toutes les 5 minutes`() {
+        register()
+        repeat(3) { postJson("/auth/password-reset/request", """{"email":"dan@example.be"}""").andExpect(status().isAccepted) }
+        assertEquals(1, mailer.sent.size)
+        clock.ms += 6 * 60_000
+        postJson("/auth/password-reset/request", """{"email":"dan@example.be"}""").andExpect(status().isAccepted)
+        assertEquals(2, mailer.sent.size)
     }
 
     @Test
@@ -106,6 +140,7 @@ class AuthApiTest(
         val second = refresh(first).andExpect(status().isOk).field("refreshToken")
         assertNotEquals(first, second)
 
+        clock.ms += 31_000 // hors de la tolérance des requêtes simultanées
         refresh(first).andExpect(status().isUnauthorized) // vol supposé
         refresh(second).andExpect(status().isUnauthorized) // toute la famille est révoquée
     }
@@ -170,5 +205,15 @@ class AuthApiTest(
         val mail = mailer.sent.single()
         assertEquals("AirBXL: password reset", mail.subject)
         assertTrue(mail.body.startsWith("To choose a new password"), mail.body)
+    }
+
+    @Test
+    fun `deux rafraîchissements simultanés ne déconnectent pas l'utilisateur`() {
+        val first = register().field("refreshToken")
+        val second = refresh(first).andExpect(status().isOk).field("refreshToken")
+
+        clock.ms += 2_000 // 2e onglet ou requête partie en même temps, avec l'ancien jeton
+        refresh(first).andExpect(status().isUnauthorized) // refusée…
+        refresh(second).andExpect(status().isOk) // …mais la session continue
     }
 }

@@ -19,6 +19,8 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -69,9 +71,14 @@ class AccountApi(
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    private var session: StoredSession? = store.get(KEY)
-        ?.let { runCatching { json.decodeFromString<StoredSession>(it) }.getOrNull() }
+    private var session: StoredSession? = loadStoredSession()
     private var accessToken: String? = null
+
+    /** Un seul rafraîchissement à la fois (voir [refresh]). */
+    private val refreshLock = Mutex()
+
+    private fun loadStoredSession(): StoredSession? = store.get(KEY)
+        ?.let { runCatching { json.decodeFromString<StoredSession>(it) }.getOrNull() }
 
     /** Adresse du compte connecté, ou null. */
     val email: String? get() = session?.email
@@ -128,9 +135,10 @@ class AccountApi(
      * effacée et l'appelant reçoit [NotLoggedInException] : l'UI repropose la connexion.
      */
     private suspend fun authorized(request: suspend (accessToken: String) -> HttpResponse): HttpResponse {
-        val first = accessToken?.let { request(it) }
+        val used = accessToken
+        val first = used?.let { request(it) }
         if (first != null && first.status != HttpStatusCode.Unauthorized) return first.orThrow()
-        refresh()
+        refresh(staleAccessToken = used)
         val retry = request(accessToken!!)
         if (retry.status == HttpStatusCode.Unauthorized) { clear(); throw NotLoggedInException(t(K.API_SESSION_EXPIRED)) }
         return retry.orThrow()
@@ -138,11 +146,17 @@ class AccountApi(
 
     /**
      * Le serveur fait tourner les jetons de rafraîchissement : chaque usage en rend un nouveau et
-     * invalide l'ancien. On enregistre donc le nouveau AVANT toute autre requête, sinon un plantage
-     * entre-temps nous laisserait avec un jeton déjà consommé.
+     * invalide l'ancien ; réutiliser un ancien jeton passe pour un vol et ferme la session. D'où :
+     *  - un verrou : si deux requêtes reçoivent un 401 en même temps (typique au démarrage, ou quand le
+     *    serveur se réveille), une seule rafraîchit ; l'autre attend puis réutilise le nouveau jeton
+     *    d'accès ([staleAccessToken] = celui qui a été refusé) ;
+     *  - relecture du stockage : un autre onglet a peut-être déjà fait tourner le jeton ;
+     *  - le nouveau jeton est enregistré AVANT toute autre requête, sinon un plantage entre-temps nous
+     *    laisserait avec un jeton déjà consommé.
      */
-    private suspend fun refresh() {
-        val s = session ?: throw NotLoggedInException(t(K.API_SESSION_EXPIRED))
+    private suspend fun refresh(staleAccessToken: String?) = refreshLock.withLock {
+        if (accessToken != null && accessToken != staleAccessToken) return@withLock // déjà fait pendant l'attente
+        val s = loadStoredSession() ?: session ?: throw NotLoggedInException(t(K.API_SESSION_EXPIRED))
         val res = post("/auth/refresh", """{"refreshToken":${quote(s.refreshToken)}}""")
         if (res.status == HttpStatusCode.Unauthorized) { clear(); throw NotLoggedInException(t(K.API_SESSION_EXPIRED)) }
         val tokens = json.decodeFromString<TokenPair>(res.orThrow().bodyAsText())

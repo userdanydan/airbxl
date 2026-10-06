@@ -13,10 +13,12 @@ import com.dan.airbxl.logic.Planner
 import com.dan.airbxl.logic.Settings
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import org.springframework.web.server.ResponseStatusException
 import java.time.Clock
 
-data class TickReport(val users: Int, val notifications: Int, val removedSubscriptions: Int)
+data class TickReport(val users: Int, val notifications: Int, val removedSubscriptions: Int, val purgedTokens: Int = 0)
 
 /**
  * Passage du cron (toutes les ~15 min) : télécharge les données UNE fois, puis pour chaque
@@ -28,12 +30,21 @@ class TickService(
     private val airRepository: AirRepository,
     private val notifier: Notifier,
     private val clock: Clock,
+    private val accounts: AccountStore,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     fun tick(): TickReport {
         val now = clock.millis()
-        val snapshot = runBlocking { airRepository.load(now) }
+        // Ménage d'abord : il doit avoir lieu même si les sources de données sont en panne.
+        val purged = accounts.purgeExpiredTokens(clock.instant())
+        val snapshot = try {
+            runBlocking { airRepository.load(now) }
+        } catch (e: Exception) {
+            // Visible dans les logs Render ET dans ceux du Worker (qui reçoit un 503) : pas de panne silencieuse.
+            log.error("Passage du cron impossible : données indisponibles ({})", e.message)
+            throw ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, e.message)
+        }
         var sent = 0
         var removed = 0
         val users = store.usersWithSubscriptions()
@@ -52,7 +63,7 @@ class TickService(
                 }
             }
         }
-        return TickReport(users.size, sent, removed)
+        return TickReport(users.size, sent, removed, purged)
     }
 
     /** Calcule les alertes d'un utilisateur et enregistre son nouvel état. */

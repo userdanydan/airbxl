@@ -1,0 +1,40 @@
+# Sauvegarde hebdomadaire de la base (Neon Free ne garde que 6 h d'historique).
+#
+# Dump complet (pg_dump), chiffré (GPG, AES-256) puis conservé 90 jours comme artefact GitHub
+# (dépôt privé, quelques Ko). Activée par la variable BACKUP_ENABLED une fois les secrets en place :
+#   NEON_DATABASE_URL : postgresql://<user>:<mot de passe>@<hôte direct, sans -pooler>/<base>?sslmode=require
+#   BACKUP_PASSPHRASE : phrase de chiffrement (à conserver aussi hors de GitHub, sinon le dump est illisible)
+#
+# Restaurer : télécharger l'artefact, puis
+#   gpg --decrypt airbxl-AAAA-MM-JJ.dump.gpg > airbxl.dump
+#   pg_restore --clean --if-exists --no-owner -d "<URL de la base cible>" airbxl.dump
+name: Sauvegarde base
+
+on:
+  schedule:
+    - cron: "17 3 * * 1" # lundi 03:17 UTC, heure creuse
+  workflow_dispatch: # bouton « Run workflow » pour une sauvegarde à la demande
+
+jobs:
+  backup:
+    if: vars.BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Dump chiffré
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          # pg_dump 18 : sait sauvegarder une base de version égale ou inférieure (Neon : 17).
+          docker run --rm -e DATABASE_URL postgres:18-alpine sh -c 'pg_dump --format=custom --no-owner "$DATABASE_URL"' > airbxl.dump
+          test -s airbxl.dump # échoue si le dump est vide
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" \
+              --symmetric --cipher-algo AES256 -o "airbxl-$(date -u +%F).dump.gpg" airbxl.dump
+          rm airbxl.dump
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sauvegarde-base
+          path: "*.dump.gpg"
+          retention-days: 90
