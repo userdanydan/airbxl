@@ -19,11 +19,22 @@ data class AlertMessage(val title: String, val body: String, val kind: Kind) {
 /**
  * Décide quelles notifications envoyer :
  *  - « Aérez maintenant » au début d'une aération planifiée par le [Planner] ;
- *  - « Fermez » si l'air passe en zone rouge alors que les fenêtres sont déclarées ouvertes.
+ *  - « Fermez » si l'air passe en zone rouge alors que les fenêtres sont déclarées ouvertes ;
+ * et considère comme refermées des fenêtres déclarées ouvertes depuis trop longtemps.
  * Le rappel de fin d'aération est géré à part (AirChecker.fireCloseReminderIfDue).
  */
 object AlertEngine {
     private const val HOUR = 3_600_000L
+
+    /**
+     * Fenêtres déclarées ouvertes depuis plus de 3 h : on les considère comme refermées (oubli de toucher
+     * « J'ai fermé »). Une aération conseillée dure 5 à 15 min ; personne ne laisse « aérer » 3 h en le
+     * signalant à l'appli. Sans cette limite, un oubli laisserait l'état « ouvertes » à jamais : alertes
+     * « fermez » hors de propos des jours plus tard, plus d'alerte « aérez » (elle exige des fenêtres
+     * fermées), et le serveur surveillerait cet utilisateur toutes les 15 min indéfiniment (quota Render).
+     * 3 h laisse toute sa place à une longue aération d'été volontaire.
+     */
+    const val WINDOWS_FORGOTTEN_MS = 3 * HOUR
 
     /**
      * Calcule les alertes de ce passage et le nouvel état.
@@ -43,6 +54,11 @@ object AlertEngine {
     ): Pair<AlertState, List<AlertMessage>> {
         val t = settings.tr // notifications dans la langue de l'utilisateur (appli comme serveur)
         val messages = mutableListOf<AlertMessage>()
+        // Oubli présumé (voir WINDOWS_FORGOTTEN_MS) : refermées sans bruit, avant d'appliquer les règles.
+        val openSince = state.windowsOpenSinceMs
+        val state = if (openSince != null && nowMs - openSince >= WINDOWS_FORGOTTEN_MS) {
+            state.copy(windowsOpenSinceMs = null, plannedCloseAtMs = null)
+        } else state
         val windowsOpen = state.windowsOpenSinceMs != null
         val session = plan.next
         var lastOpenAlert = state.lastOpenAlertMs
