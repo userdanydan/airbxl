@@ -59,21 +59,31 @@ data class HourAdvice(val hour: HourForecast, val advice: Advice)
 
 /**
  * Critères stricts, fondés sur :
- *  - les lignes directrices OMS 2021 (24 h : PM2.5 15, PM10 45, NO2 25 ; O3 100 sur 8 h) ;
+ *  - les références santé et réglementaires sur la pollution (détail seuil par seuil dans [Limit]) ;
  *  - l'indice BelAQI d'IRCELINE ;
- *  - l'humidité intérieure cible 40–60 % (moisissures / acariens au-dessus, inconfort en dessous).
+ *  - l'humidité intérieure cible 40–60 % (moisissures / acariens au-dessus, inconfort en dessous),
+ *    modulée par le profil (gêne, capacité à faire redescendre l'humidité, acariens) ;
+ *  - le pollen CAMS, seulement pour les taxons cochés.
  *
- * Le BLEU exige des valeurs nettement SOUS les seuils OMS ; le JAUNE tolère jusqu'à ~les seuils OMS ;
- * au-delà, c'est ROUGE.
+ * Le BLEU exige un air « bon » au sens de ces références ; le JAUNE tolère un air moyen ; au-delà, ROUGE.
  */
 object Advisor {
 
     /**
      * Limites (µg/m³) : idéal (bleu) / acceptable (jaune) ; au-delà de « jaune », rouge.
-     * Jaune ≈ lignes directrices OMS 2021 (exprimées en moyennes 24 h ou 8 h) ; bleu ≈ la moitié.
-     * Elles sont appliquées ici à des valeurs HORAIRES : c'est volontairement exigeant (une pointe
-     * d'une heure suffit à déclasser l'heure en question), puisque c'est précisément l'air de cette
-     * heure-là qui entre dans le logement.
+     *
+     * Ce sont des CHOIX de l'appli, ancrés sur des références publiques mais pas copiés d'une seule norme :
+     *  - bleu PM2.5 10, PM10 20, NO2 20 : valeurs limites annuelles de l'UE pour 2030 (directive 2024/2881),
+     *    et bornes de BelAQI « bon » (niveaux ≤ 3 pour PM2.5 et NO2, ≤ 2 pour PM10) ;
+     *  - bleu O3 80 : nettement sous la ligne directrice OMS 2021 (100 sur 8 h), entre les niveaux BelAQI 3 et 4 ;
+     *  - jaune PM2.5 20, NO2 40 : borne haute du niveau BelAQI 5 (« assez bon ») ; NO2 40 = ancienne valeur
+     *    limite annuelle UE (2008/50/CE). Ces deux seuils sont AU-DESSUS des lignes directrices OMS 2021 sur
+     *    24 h (PM2.5 15, NO2 25) : le jaune signifie « acceptable pour une aération courte », pas « sans effet » ;
+     *  - jaune PM10 40 et O3 120 : borne haute du niveau BelAQI 4 ; PM10 40 reste sous l'OMS 24 h (45),
+     *    O3 120 = valeur cible UE sur 8 h.
+     * Les références sont des moyennes (an, 24 h, 8 h) ; elles sont appliquées ici à des valeurs HORAIRES :
+     * c'est volontairement exigeant (une pointe d'une heure suffit à déclasser l'heure en question), puisque
+     * c'est précisément l'air de cette heure-là qui entre dans le logement.
      */
     private class Limit(val blue: Double, val yellow: Double)
 
@@ -83,6 +93,22 @@ object Advisor {
         Pollutant.NO2 to Limit(blue = 20.0, yellow = 40.0),
         Pollutant.O3 to Limit(blue = 80.0, yellow = 120.0),
     )
+
+    /**
+     * Humidité relative après réchauffement. Choix de l'appli, pas une norme unique :
+     *  - 60 % / 70 % : la bande historique « un peu humide » / « trop humide » (cible confort 40–60 %,
+     *    moisissures favorisées par une humidité haute qui dure — OMS, indoor air quality: dampness and mould, 2009,
+     *    qui ne fixe pas de seuil chiffré sûr) ;
+     *  - 80 % : on ne bloque plus un pic de 15 minutes quand la personne dit que ça ne la gêne pas,
+     *    mais on déconseille encore au-delà, parce qu'elle ne pourra pas toujours rattraper une humidité très haute ;
+     *  - 10 points de moins si acariens déclarés : les populations diminuent quand l'humidité intérieure
+     *    reste sous environ 50 % (conseil de santé publique courant ; ce n'est pas un comptage d'acariens).
+     */
+    private const val COMFORT_YELLOW_RH = 60.0
+    private const val COMFORT_RED_RH = 70.0
+    private const val MOULD_RED_RH = 80.0
+    private const val MITE_RH_SHIFT = 10.0
+    private const val VERY_DRY_RH = 30.0
 
     // Seuils BelAQI (bornes hautes des niveaux 1 à 9 ; au-delà = 10), µg/m³, valeurs horaires,
     // repris des "statusIntervals" publiés par l'API IRCELINE.
@@ -173,19 +199,14 @@ object Advisor {
             }
         }
 
-        // 2. Humidité : ce que l'air extérieur deviendra une fois à la température de la pièce
+        // 2. Humidité : ce que l'air extérieur deviendra une fois à la température de la pièce.
+        // Le profil dit si ce chiffre bloque l'ouverture ou seulement s'il n'assèche pas un logement humide.
         val ahOut = absoluteHumidity(out.temperature, out.humidity)
         val ahIn = absoluteHumidity(indoor.temperature, indoor.humidity)
         val rhAfter = relativeHumidityAt(out.temperature, out.humidity, indoor.temperature)
-        when {
-            rhAfter > 70 -> red(t(K.ADVICE_HUMIDITY_TOO_HIGH_AFTER, t.percent(rhAfter)))
-            indoor.humidity > 60 && rhAfter >= indoor.humidity - 3 ->
-                yellow(t(K.ADVICE_HUMIDITY_WOULD_NOT_DRY, t.percent(indoor.humidity), t.percent(rhAfter)))
-            rhAfter > 60 -> yellow(t(K.ADVICE_HUMIDITY_SLIGHTLY_HUMID, t.percent(rhAfter)))
-            rhAfter < 30 -> yellow(t(K.ADVICE_HUMIDITY_VERY_DRY, t.percent(rhAfter)))
-            indoor.humidity > 60 -> positives += t(K.ADVICE_HUMIDITY_DRIES, t.percent(indoor.humidity), t.percent(rhAfter))
-            else -> positives += t(K.ADVICE_HUMIDITY_OK, t.percent(rhAfter))
-        }
+        val humidity = humidityEffect(rhAfter, indoor, settings)
+        issues += humidity.issues
+        positives += humidity.positives
 
         // 3. Température
         val tOut = out.temperature
@@ -211,11 +232,24 @@ object Advisor {
             out.windSpeed > 30 -> yellow(t(K.ADVICE_WIND_STRONG, t.int(out.windSpeed.roundToInt())))
         }
 
-        // 5. Pollen (si allergie)
-        if (settings.pollenAllergy && out.pollen != null) {
-            val level = pollenLevel(out.pollen)
-            val text = t(K.ADVICE_POLLEN, t("pollen.level.$level").lowercase(), t("pollen.species.${dominantPollen(out.pollen)}"))
-            if (level >= 2) red(text) else if (level == 1) yellow(text)
+        // 5. Pollen : seulement les taxons cochés. Un bouleau élevé ne ferme pas les fenêtres
+        // de quelqu'un qui n'a coché que les graminées. Gêne forte = le comportement historique
+        // (jaune dès modéré, rouge dès élevé) ; gêne légère = on ne s'arrête qu'un cran plus haut.
+        val taxa = settings.effectivePollenTaxa()
+        if (taxa.isNotEmpty() && out.pollen != null) {
+            val level = pollenLevel(out.pollen, taxa)
+            if (level > 0) {
+                val text = t(
+                    K.ADVICE_POLLEN,
+                    t("pollen.level.$level").lowercase(),
+                    t("pollen.species.${dominantPollen(out.pollen, taxa)}"),
+                )
+                val strong = settings.allergyStrength == AllergyStrength.STRONG
+                when {
+                    level >= 3 || (strong && level >= 2) -> red(text)
+                    level >= 2 || strong -> yellow(text)
+                }
+            }
         }
 
         val zone = when {
@@ -264,19 +298,107 @@ object Advisor {
         }
     }
 
-    /** Niveau 0 à 3 (libellés : clés pollen.level.0 à 3). */
-    fun pollenLevel(p: Pollen): Int {
-        // grains/m³ — échelles indicatives (arbres ≠ graminées/herbacées)
-        val tree = maxOf(p.alder, p.birch)
-        val herb = maxOf(p.grass, p.mugwort, p.ragweed)
+    /**
+     * Niveau 0 à 3 des taxons demandés (clés pollen.level.0 à 3).
+     * Grains/m³, échelles indicatives distinctes : un arbre « élevé » n'est pas le même chiffre
+     * qu'une herbacée. Sans taxon, ou avec un ensemble vide : 0 (le pollen ne dit rien).
+     * L'ensemble par défaut est tous les taxons, pour les appelants qui n'ont pas de profil.
+     */
+    fun pollenLevel(p: Pollen, taxa: Set<PollenTaxon> = PollenTaxon.entries.toSet()): Int {
+        val tree = peak(p, taxa.filter { it == PollenTaxon.ALDER || it == PollenTaxon.BIRCH })
+        val herb = peak(p, taxa.filter { it == PollenTaxon.GRASS || it == PollenTaxon.MUGWORT || it == PollenTaxon.RAGWEED })
         val treeLevel = when { tree >= 400 -> 3; tree >= 100 -> 2; tree >= 20 -> 1; else -> 0 }
         val herbLevel = when { herb >= 150 -> 3; herb >= 50 -> 2; herb >= 10 -> 1; else -> 0 }
         return maxOf(treeLevel, herbLevel)
     }
 
-    /** Index de l'espèce dominante, clés pollen.species.0 à 4 : aulne, bouleau, graminées, armoise, ambroisie. */
-    private fun dominantPollen(p: Pollen): Int =
-        listOf(p.alder, p.birch, p.grass, p.mugwort, p.ragweed).withIndex().maxBy { it.value }.index
+    /** Plus forte concentration parmi les taxons demandés (grains/m³), 0 si aucun. */
+    fun pollenPeak(p: Pollen, taxa: Set<PollenTaxon>): Double = peak(p, taxa)
+
+    private fun peak(p: Pollen, taxa: Collection<PollenTaxon>): Double =
+        taxa.maxOfOrNull { grains(p, it) } ?: 0.0
+
+    private fun grains(p: Pollen, taxon: PollenTaxon): Double = when (taxon) {
+        PollenTaxon.ALDER -> p.alder
+        PollenTaxon.BIRCH -> p.birch
+        PollenTaxon.GRASS -> p.grass
+        PollenTaxon.MUGWORT -> p.mugwort
+        PollenTaxon.RAGWEED -> p.ragweed
+    }
+
+    /** Index i18n de l'espèce dominante parmi les taxons cochés (`pollen.species.0` à `4`). */
+    private fun dominantPollen(p: Pollen, taxa: Set<PollenTaxon>): Int =
+        taxa.maxBy { grains(p, it) }.ordinal
+
+    /**
+     * Effet de l'humidité sur le conseil, selon le profil.
+     *
+     * « Ça me gêne » : la règle historique (jaune au-dessus de 60 %, rouge au-dessus de 70 %).
+     * « Ça ne me gêne pas » et la personne peut faire redescendre l'humidité : un pic ne bloque
+     * plus, le rouge n'arrive qu'à 80 %. Si elle ne peut pas la faire redescendre, on signale
+     * dès 60 % (jaune) mais on ne passe au rouge qu'à 80 %.
+     * « Seulement si ça n'assèche pas » : une heure qui assèche un logement déjà humide est un
+     * argument pour ouvrir ; une heure qui ne l'assèche pas est jaune. Le rouge moisissure reste.
+     * Acariens : tous ces seuils descendent de [MITE_RH_SHIFT].
+     * En dessous de [VERY_DRY_RH], l'air entrant est très sec dans tous les profils.
+     */
+    private fun humidityEffect(rhAfter: Double, indoor: Indoor, settings: Settings): HumidityEffect {
+        val t = settings.tr
+        val shift = if (settings.dustMites) MITE_RH_SHIFT else 0.0
+        val drying = rhAfter < indoor.humidity - 3
+        val issues = mutableListOf<Issue>()
+        val positives = mutableListOf<String>()
+        fun yellow(text: String) { issues += Issue(text, Zone.YELLOW) }
+        fun red(text: String) { issues += Issue(text, Zone.RED) }
+        val tooHigh = t(K.ADVICE_HUMIDITY_TOO_HIGH_AFTER, t.percent(rhAfter))
+        val wouldNotDry = t(K.ADVICE_HUMIDITY_WOULD_NOT_DRY, t.percent(indoor.humidity), t.percent(rhAfter))
+        val slightly = t(K.ADVICE_HUMIDITY_SLIGHTLY_HUMID, t.percent(rhAfter))
+        val veryDry = t(K.ADVICE_HUMIDITY_VERY_DRY, t.percent(rhAfter))
+        val dries = t(K.ADVICE_HUMIDITY_DRIES, t.percent(indoor.humidity), t.percent(rhAfter))
+        val ok = t(K.ADVICE_HUMIDITY_OK, t.percent(rhAfter))
+
+        when (settings.humidityBother) {
+            HumidityBother.YES -> {
+                val yellowAt = COMFORT_YELLOW_RH - shift
+                val redAt = COMFORT_RED_RH - shift
+                when {
+                    rhAfter > redAt -> red(tooHigh)
+                    indoor.humidity > yellowAt && !drying -> yellow(wouldNotDry)
+                    rhAfter > yellowAt -> yellow(slightly)
+                    rhAfter < VERY_DRY_RH -> yellow(veryDry)
+                    indoor.humidity > yellowAt -> positives += dries
+                    else -> positives += ok
+                }
+            }
+            HumidityBother.NO -> {
+                val redAt = MOULD_RED_RH - shift
+                val yellowAt = if (settings.canControlHumidity) null else COMFORT_YELLOW_RH - shift
+                when {
+                    rhAfter > redAt -> red(tooHigh)
+                    yellowAt != null && indoor.humidity > yellowAt && !drying -> yellow(wouldNotDry)
+                    yellowAt != null && rhAfter > yellowAt -> yellow(slightly)
+                    rhAfter < VERY_DRY_RH -> yellow(veryDry)
+                    indoor.humidity > COMFORT_YELLOW_RH && drying -> positives += dries
+                    else -> positives += ok
+                }
+            }
+            HumidityBother.ONLY_IF_DOES_NOT_DRY -> {
+                val humidHome = COMFORT_YELLOW_RH - shift
+                val redAt = MOULD_RED_RH - shift
+                when {
+                    rhAfter > redAt -> red(tooHigh)
+                    rhAfter < VERY_DRY_RH -> yellow(veryDry)
+                    indoor.humidity > humidHome && !drying -> yellow(wouldNotDry)
+                    indoor.humidity > humidHome && drying -> positives += dries
+                    rhAfter > COMFORT_YELLOW_RH -> yellow(slightly)
+                    else -> positives += ok
+                }
+            }
+        }
+        return HumidityEffect(issues, positives)
+    }
+
+    private class HumidityEffect(val issues: List<Issue>, val positives: List<String>)
 
     /** Conseil pour une heure de la PRÉVISION (air prévu par CAMS recalé, météo prévue). */
     fun forHour(h: HourForecast, indoor: Indoor, settings: Settings): Advice = evaluate(

@@ -80,8 +80,8 @@ fun SettingsScreen(c: AppController) {
         }
     }
 
-    SectionCard(t(K.SETTINGS_HEALTH_TITLE)) {
-        ToggleRow(t(K.SETTINGS_POLLEN_ALLERGY), s.pollenAllergy) { v -> c.updateSettings { it.copy(pollenAllergy = v) } }
+    SectionCard(t(K.SETTINGS_HEALTH_TITLE), t(K.SETTINGS_HEALTH_SUBTITLE)) {
+        HealthProfileFields(c)
     }
 
     StationPicker(c)

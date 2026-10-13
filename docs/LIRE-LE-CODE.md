@@ -15,8 +15,8 @@ compare donc, heure par heure, ce qu'on gagne et ce qu'on fait entrer :
 
 - la **pollution** dehors (particules fines PM2.5 et PM10, dioxyde d'azote NO2, ozone O3, indice belge BelAQI) ;
 - la **météo** (pluie, vent, température) ;
-- l'**humidité** que l'air entrant donnera une fois réchauffé à la température de la pièce ;
-- le **pollen**, pour les personnes allergiques.
+- l'**humidité** que l'air entrant donnera une fois réchauffé, modulée par le profil (gêne, possibilité de la faire redescendre, acariens) ;
+- le **pollen** CAMS, seulement pour les taxons cochés (bouleau, aulne, graminées, armoise, ambroisie).
 
 Elle en tire, pour chaque heure, une **zone** : **bleu** (idéal), **jaune** (acceptable), **rouge** (à éviter), puis un
 **plan** (2 aérations par jour, recommandation de Bruxelles Environnement) et des **alertes**.
@@ -38,8 +38,9 @@ Elle en tire, pour chaque heure, une **zone** : **bleu** (idéal), **jaune** (ac
             ┌────────────────────────────────────────┴───────────────────────────────┐
             v                                                                        v
   shared/  AppController (appli Android + site web)                 server/  TickService (API Spring Boot)
-           └ ui/ : écrans Compose                                            └ alertes envoyées par le serveur
-           └ alertes locales (WorkManager / onglet ouvert)                   ← déclenché par cron/worker.js
+           └ ui/ : écrans Compose                                            └ alertes calculées pour les comptes
+           └ alertes locales (WorkManager / onglet ouvert)                     (envoi : pas encore, journalisées)
+                                                                             ← déclenché par cron/worker.js
 ```
 
 **Idée maîtresse : une règle métier n'existe qu'à un endroit, `core/`.** L'appli Android, le site web et le serveur
@@ -54,7 +55,7 @@ Lire dans cet ordre. Entre parenthèses : ce qu'on y apprend.
 
 ### Étape 1 — Les règles métier (`core/src/commonMain/kotlin/com/dan/airbxl/logic/`)
 1. `Settings.kt` — les réglages de l'utilisateur et l'état des alertes (ce que l'appli retient).
-2. `Advisor.kt` — **le cœur** : comment une heure devient bleue, jaune ou rouge, et pourquoi ces seuils (OMS 2021,
+2. `Advisor.kt` — **le cœur** : comment une heure devient bleue, jaune ou rouge, et pourquoi ces seuils (UE, OMS 2021,
    BelAQI, humidité 40–60 %). Lire `evaluate()` de haut en bas : chaque bloc numéroté est un critère.
 3. `Planner.kt` — comment on choisit 1 ou 2 aérations dans les 24 h (coût d'un créneau, pénalité d'attente).
 4. `AlertEngine.kt` — quand envoyer « aérez maintenant » ou « fermez ».
@@ -73,7 +74,7 @@ Lire dans cet ordre. Entre parenthèses : ce qu'on y apprend.
 9. `shared/.../Platform.kt` — ce que chaque plateforme doit fournir (stockage, capteurs, notifications).
 10. `shared/.../AppController.kt` — **le chef d'orchestre** : charge les données, calcule le conseil, déclenche les
     alertes, gère le compte. Les écrans ne font qu'afficher son état.
-11. `shared/.../ui/App.kt` puis les écrans `NowScreen.kt`, `ForecastScreen.kt`, `SettingsScreen.kt`, `AccountSection.kt`.
+11. `shared/.../ui/App.kt` puis les écrans `NowScreen.kt`, `ForecastScreen.kt`, `SettingsScreen.kt`, `HealthProfile.kt` (introduction et rubrique Santé), `AccountSection.kt`.
 12. `shared/src/wasmJsMain/.../main.kt` (site web) et `androidApp/.../AndroidPlatform.kt`, `Workers.kt` (Android).
 
 ### Étape 5 — Le compte et la synchronisation
@@ -85,8 +86,8 @@ Lire dans cet ordre. Entre parenthèses : ce qu'on y apprend.
     protection (chaque mesure dit quelle attaque elle empêche).
 16. `MeController.kt`, `UserStore.kt`, `AccountStore.kt` — les données d'un utilisateur et la base Postgres
     (schéma : `src/main/resources/db/migration/`).
-17. `TickService.kt`, `JobsController.kt`, `CronWaker.kt`, `Notifier.kt` — les alertes envoyées par le serveur et le
-    réveil à la demande ; `cron/worker.js` est le déclencheur côté Cloudflare.
+17. `TickService.kt`, `JobsController.kt`, `CronWaker.kt`, `Notifier.kt` — les alertes calculées par le serveur
+    (leur envoi en Web Push n'existe pas encore : `LoggingNotifier` les journalise) et le réveil à la demande ; `cron/worker.js` est le déclencheur côté Cloudflare.
 18. `ApiErrors.kt`, `Mailer.kt`, `JsonConfig.kt` — erreurs traduites, e-mails, format JSON.
 
 ### Étape 7 — Comment on vérifie et on livre
@@ -106,10 +107,13 @@ Lire dans cet ordre. Entre parenthèses : ce qu'on y apprend.
    réchauffé à 21 °C, donnera ~39 % d'humidité (≥ 30 %, donc pas « trop sec ») ✓ ; pas plus chaud dehors ✓ ;
    pas de pluie ✓. Tous les critères sont réunis : zone **bleue**, et la liste des points positifs est affichée.
 3. **Plan** — `Planner.plan()` cherche la meilleure paire de créneaux espacés de ~12 h dans la plage 7 h–22 h ;
-   par exemple 17 h (bleu) et le lendemain 7 h.
-4. **Alerte** — à 17 h, `AlertEngine.evaluate()` voit qu'une aération planifiée commence : « Aérez maintenant (idéal),
-   ouvrez grand ~15 min ». Sur Android, c'est `Workers.kt` qui fait ce calcul toutes les 15 min ; sur le serveur,
-   `TickService`, réveillé par `cron/worker.js` exactement à 17 h.
+   l'heure en cours compte aussi : ici, probablement tout de suite (16 h, bleu) et le lendemain vers 7 h.
+   (Un créneau plus tard n'est choisi que s'il est nettement meilleur : chaque heure d'attente coûte.)
+4. **Alerte** — dans l'heure qui suit le début de l'aération planifiée, `AlertEngine.evaluate()` le voit : « Aérez
+   maintenant (idéal), ouvrez grand ~15 min ». Sur Android, c'est `Workers.kt` qui fait ce calcul toutes les ~15 min
+   (WorkManager peut retarder) ; sur le serveur, `TickService`, lancé par `cron/worker.js` au premier déclenchement
+   (toutes les 10 min) après l'heure demandée, plus le temps de réveil de l'API (~1 min). L'alerte du serveur est
+   aujourd'hui seulement journalisée (Web Push à venir).
 5. **Affichage** — `NowScreen` montre la zone, ses raisons, le plan ; tous les textes viennent de
    `i18n/messages_<langue>.properties`, les nombres sont mis en forme selon la langue (« 14,0° » / « 14.0° »).
 
@@ -123,6 +127,7 @@ Lire dans cet ordre. Entre parenthèses : ce qu'on y apprend.
 | changer un texte ou une traduction | `i18n/messages_fr.properties` (+ nl, en) |
 | comprendre pourquoi une heure est rouge | `Advisor.evaluate()`, raisons dans `Advice.issues` |
 | ajouter un réglage | `Settings.kt` + `SettingsScreen.kt` + textes i18n |
+| changer le profil d'aération (allergies, humidité) | `Settings.kt` (réponses) + `Advisor.kt` (`humidityEffect`, pollen) + `ui/HealthProfile.kt` |
 | ajouter un endpoint | `server/.../MeController.kt` (+ test MockMvc) |
 | changer le schéma de la base | nouvelle migration `server/src/main/resources/db/migration/V<n>__*.sql` |
 | voir comment c'est déployé | `CLAUDE.md`, section « Déploiement » |

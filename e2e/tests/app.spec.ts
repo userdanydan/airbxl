@@ -30,6 +30,13 @@ async function openApp(page: Page, { failHost }: { failHost?: string } = {}) {
   await page.goto('/');
   await expect(page.locator('#loading')).toHaveCount(0);
   await expect(page.locator('#composeApp canvas')).toBeVisible();
+  // L'introduction couvre les onglets tant qu'elle n'est pas passée. Les autres tests
+  // vérifient le conseil, pas les questions : on fait comme quelqu'un qui passe.
+  // Un clic est parfois absorbé par le canvas juste après le dessin : on réessaie.
+  const skip = page.getByRole('button', { name: /^(Passer|Overslaan|Skip)$/ });
+  const tabs = page.getByRole('button', { name: /^(Maintenant|Nu|Now)$/ });
+  for (let i = 0; i < 4 && await tabs.count() === 0; i++) await tap(skip);
+  await expect(tabs).toBeVisible();
   return { calledHosts, errors };
 }
 
@@ -102,7 +109,7 @@ test('connexion au compte depuis les réglages', async ({ page }) => {
         ? json({ accessToken: 'a', refreshToken: 'r', expiresIn: 900 })
         : json({ status: 401, detail: 'Identifiants invalides' }, 401);
     }
-    if (path === '/api/me/settings') return json({ targetTemperature: 18.0 });
+    if (path === '/api/me/settings') return json({ targetTemperature: 18.0, onboardingCompleted: true });
     return json({}, 404);
   });
   await openApp(page);

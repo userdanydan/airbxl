@@ -6,12 +6,16 @@ import com.dan.airbxl.data.StationReading
 import com.dan.airbxl.i18n.Lang
 import com.dan.airbxl.i18n.Tr
 import com.dan.airbxl.logic.AlertState
+import com.dan.airbxl.logic.HumidityBother
 import com.dan.airbxl.logic.KeyValueStore
+import com.dan.airbxl.logic.PollenTaxon
 import com.dan.airbxl.logic.Settings
 import com.dan.airbxl.logic.SettingsRepository
 import com.dan.airbxl.logic.Zone
+import com.dan.airbxl.logic.togglePollenTaxon
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class SettingsAndStationsTest {
@@ -37,6 +41,24 @@ class SettingsAndStationsTest {
         assertEquals(Settings(), repo.loadSettings())
         assertEquals(AlertState(), repo.loadState())
         assertEquals(Settings(), SettingsRepository(MemoryStore()).loadSettings())
+    }
+
+    @Test
+    fun ancienJsonAllergiqueAuPollenSansListeCompteTousLesTaxons() {
+        val repo = SettingsRepository(MemoryStore(mutableMapOf("settings" to """{"pollenAllergy":true}""")))
+        val s = repo.loadSettings()
+        assertEquals(PollenTaxon.entries.toSet(), s.effectivePollenTaxa())
+        assertEquals(HumidityBother.YES, s.humidityBother)
+        assertFalse(s.onboardingCompleted)
+    }
+
+    @Test
+    fun cocherLeBouleauCocheAussiLAulneEtDecocherLeBouleauLaisseLAulne() {
+        assertEquals(setOf(PollenTaxon.BIRCH, PollenTaxon.ALDER), togglePollenTaxon(emptySet(), PollenTaxon.BIRCH))
+        assertEquals(setOf(PollenTaxon.ALDER), togglePollenTaxon(setOf(PollenTaxon.BIRCH, PollenTaxon.ALDER), PollenTaxon.BIRCH))
+        val explicite = Settings().withPollenTaxa(emptySet())
+        assertFalse(explicite.pollenAllergy)
+        assertEquals(emptySet(), explicite.effectivePollenTaxa())
     }
 
     @Test

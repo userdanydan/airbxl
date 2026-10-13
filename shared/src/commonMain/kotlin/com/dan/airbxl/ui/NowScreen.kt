@@ -270,10 +270,11 @@ private fun AirCard(c: AppController) {
             t(K.AIR_UNITS_NOTE),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (c.settings.pollenAllergy) {
+        val taxa = c.settings.effectivePollenTaxa()
+        if (taxa.isNotEmpty()) {
             s.pollenNow?.let { p ->
-                val level = Advisor.pollenLevel(p)
-                Text(t(K.AIR_POLLEN, t("pollen.level.$level"), t.int(p.max.roundToInt())))
+                val level = Advisor.pollenLevel(p, taxa)
+                Text(t(K.AIR_POLLEN, t("pollen.level.$level"), t.int(Advisor.pollenPeak(p, taxa).roundToInt())))
             }
         }
     }

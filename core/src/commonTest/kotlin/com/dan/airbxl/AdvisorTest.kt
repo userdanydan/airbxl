@@ -2,15 +2,19 @@ package com.dan.airbxl
 
 import com.dan.airbxl.data.AirValues
 import com.dan.airbxl.data.HourForecast
+import com.dan.airbxl.data.Pollen
 import com.dan.airbxl.data.Pollutant
 import com.dan.airbxl.logic.Advisor
 import com.dan.airbxl.logic.AlertEngine
 import com.dan.airbxl.logic.AlertMessage
 import com.dan.airbxl.logic.AlertState
+import com.dan.airbxl.logic.AllergyStrength
 import com.dan.airbxl.logic.HourAdvice
+import com.dan.airbxl.logic.HumidityBother
 import com.dan.airbxl.logic.Indoor
 import com.dan.airbxl.logic.OutdoorConditions
 import com.dan.airbxl.logic.Planner
+import com.dan.airbxl.logic.PollenTaxon
 import com.dan.airbxl.logic.Settings
 import com.dan.airbxl.logic.Zone
 import kotlin.math.abs
@@ -25,8 +29,18 @@ class AdvisorTest {
     private val settings = Settings()
     private val home = Indoor(21.0, 55.0)
 
-    private fun outdoor(t: Double = 14.0, rh: Double = 60.0, air: AirValues = pristine, rainProb: Double = 0.0, wind: Double = 10.0) =
-        OutdoorConditions(t, rh, 0.0, rainProb, wind, air, null)
+    private fun outdoor(
+        t: Double = 14.0,
+        rh: Double = 60.0,
+        air: AirValues = pristine,
+        rainProb: Double = 0.0,
+        wind: Double = 10.0,
+        pollen: Pollen? = null,
+    ) = OutdoorConditions(t, rh, 0.0, rainProb, wind, air, pollen)
+
+    /** Même température dedans et dehors : l'humidité après aération est celle de dehors. */
+    private fun sameTemp(rhOut: Double, rhIn: Double = 55.0) =
+        outdoor(t = 21.0, rh = rhOut) to Indoor(21.0, rhIn)
 
     @Test
     fun absoluteHumidityMatchesReference() {
@@ -68,6 +82,89 @@ class AdvisorTest {
     @Test
     fun oneShowerChanceIsEnoughToLoseBlue() {
         assertEquals(Zone.YELLOW, Advisor.evaluate(outdoor(rainProb = 25.0), home, settings).zone)
+    }
+
+    @Test
+    fun allergieAuBouleauIgnoreLesGramineesElevees() {
+        val pollen = Pollen(alder = 0.0, birch = 0.0, grass = 200.0, mugwort = 0.0, ragweed = 0.0)
+        val profil = settings.copy(pollenTaxa = setOf(PollenTaxon.BIRCH), pollenAllergy = true)
+        val advice = Advisor.evaluate(outdoor(pollen = pollen), home, profil)
+        assertEquals(Zone.BLUE, advice.zone, advice.issues.toString())
+    }
+
+    @Test
+    fun geneFortePasseAuRougeDesQueLePollenCocheEstEleve() {
+        val pollen = Pollen(alder = 0.0, birch = 150.0, grass = 200.0, mugwort = 0.0, ragweed = 0.0)
+        val profil = settings.copy(
+            pollenTaxa = setOf(PollenTaxon.BIRCH),
+            pollenAllergy = true,
+            allergyStrength = AllergyStrength.STRONG,
+        )
+        val advice = Advisor.evaluate(outdoor(pollen = pollen), home, profil)
+        assertEquals(Zone.RED, advice.zone)
+        assertTrue(advice.issues.any { "bouleau" in it.text }, advice.issues.toString())
+        assertTrue(advice.issues.none { "graminées" in it.text }, advice.issues.toString())
+    }
+
+    @Test
+    fun geneLegereNeBloquePasUnPollenModereEtReserveLeRougeAuTresEleve() {
+        val profil = settings.copy(
+            pollenTaxa = setOf(PollenTaxon.BIRCH),
+            pollenAllergy = true,
+            allergyStrength = AllergyStrength.MILD,
+        )
+        val modere = outdoor(pollen = Pollen(0.0, 30.0, 0.0, 0.0, 0.0))
+        val eleve = outdoor(pollen = Pollen(0.0, 150.0, 0.0, 0.0, 0.0))
+        val tresEleve = outdoor(pollen = Pollen(0.0, 500.0, 0.0, 0.0, 0.0))
+        assertEquals(Zone.BLUE, Advisor.evaluate(modere, home, profil).zone)
+        assertEquals(Zone.YELLOW, Advisor.evaluate(eleve, home, profil).zone)
+        assertEquals(Zone.RED, Advisor.evaluate(tresEleve, home, profil).zone)
+    }
+
+    @Test
+    fun ancienInterrupteurAllergieCompteTousLesPollensEnGeneForte() {
+        val pollen = Pollen(alder = 0.0, birch = 0.0, grass = 80.0, mugwort = 0.0, ragweed = 0.0)
+        val advice = Advisor.evaluate(outdoor(pollen = pollen), home, settings.copy(pollenAllergy = true))
+        assertEquals(Zone.RED, advice.zone, advice.issues.toString())
+    }
+
+    @Test
+    fun humiditeQuiGeneEncoreAuDelaDe70Pourcent() {
+        val (out, indoor) = sameTemp(75.0)
+        assertEquals(Zone.RED, Advisor.evaluate(out, indoor, settings).zone)
+    }
+
+    @Test
+    fun humiditeControllableEtNonGenanteNeBloquePasAvant80Pourcent() {
+        val profil = settings.copy(canControlHumidity = true, humidityBother = HumidityBother.NO)
+        val (acceptable, indoor) = sameTemp(75.0)
+        val (trop, _) = sameTemp(85.0)
+        assertEquals(Zone.BLUE, Advisor.evaluate(acceptable, indoor, profil).zone)
+        assertEquals(Zone.RED, Advisor.evaluate(trop, indoor, profil).zone)
+    }
+
+    @Test
+    fun humiditeNonControllableEstSignaleeSansPasserAuRougeAvant80Pourcent() {
+        val profil = settings.copy(canControlHumidity = false, humidityBother = HumidityBother.NO)
+        val (out, indoor) = sameTemp(75.0)
+        assertEquals(Zone.YELLOW, Advisor.evaluate(out, indoor, profil).zone)
+    }
+
+    @Test
+    fun onOuvrePourAssécherUnLogementDejaHumide() {
+        val profil = settings.copy(humidityBother = HumidityBother.ONLY_IF_DOES_NOT_DRY)
+        val (asseche, humide) = sameTemp(rhOut = 40.0, rhIn = 70.0)
+        val (nassechePas, _) = sameTemp(rhOut = 70.0, rhIn = 70.0)
+        assertEquals(Zone.BLUE, Advisor.evaluate(asseche, humide, profil).zone)
+        assertEquals(Zone.YELLOW, Advisor.evaluate(nassechePas, humide, profil).zone)
+    }
+
+    @Test
+    fun acariensAbaissentLeSeuilDHumidite() {
+        val profil = settings.copy(dustMites = true)
+        val (out, indoor) = sameTemp(65.0)
+        assertEquals(Zone.RED, Advisor.evaluate(out, indoor, profil).zone)
+        assertEquals(Zone.YELLOW, Advisor.evaluate(out, indoor, settings).zone)
     }
 
     // ---------- Planificateur ----------
@@ -148,8 +245,36 @@ class AdvisorTest {
     fun closeAlertWhenAirTurnsRedWithWindowsOpen() {
         val bad = Advisor.evaluate(outdoor(air = polluted), home, settings)
         val plan = Planner.plan(forecastOf { pristine }, day0 + 6 * hour, settings, null)
-        val state = AlertState(lastZone = Zone.BLUE, windowsOpenSinceMs = day0)
+        val state = AlertState(lastZone = Zone.BLUE, windowsOpenSinceMs = day0 + 11 * hour)
         val (_, m) = AlertEngine.evaluate(bad, plan, settings, state, day0 + 12 * hour) { "" }
         assertEquals(listOf(AlertMessage.Kind.CLOSE), m.map { it.kind })
+    }
+
+    @Test
+    fun `fenêtres déclarées ouvertes depuis 3 h, considérées refermées, sans alerte « fermez »`() {
+        val bad = Advisor.evaluate(outdoor(air = polluted), home, settings)
+        val plan = Planner.plan(forecastOf { pristine }, day0 + 6 * hour, settings, null)
+        val openedAt = day0 + 9 * hour
+        val state = AlertState(lastZone = Zone.BLUE, windowsOpenSinceMs = openedAt, plannedCloseAtMs = openedAt + 10 * 60_000)
+
+        val (justBefore, m1) = AlertEngine.evaluate(bad, plan, settings, state, openedAt + 3 * hour - 1) { "" }
+        assertEquals(openedAt, justBefore.windowsOpenSinceMs)
+        assertEquals(listOf(AlertMessage.Kind.CLOSE), m1.map { it.kind })
+
+        val (after, m2) = AlertEngine.evaluate(bad, plan, settings, state, openedAt + 3 * hour) { "" }
+        assertEquals(null, after.windowsOpenSinceMs)
+        assertEquals(null, after.plannedCloseAtMs)
+        assertTrue(m2.isEmpty(), m2.toString())
+    }
+
+    @Test
+    fun `fenêtres oubliées ouvertes, l'alerte « aérez » de l'aération suivante repart`() {
+        val f = forecastOf { pristine }
+        val plan = Planner.plan(f, day0 + 7 * hour + 5 * 60_000, settings, null)
+        val start = plan.sessions.first().startMs
+        val nowAdvice = f.first { it.hour.timeMs == start }.advice
+        val forgotten = AlertState(windowsOpenSinceMs = start - 5 * hour)
+        val (_, m) = AlertEngine.evaluate(nowAdvice, plan, settings, forgotten, start + 60_000) { "" }
+        assertEquals(listOf(AlertMessage.Kind.OPEN), m.map { it.kind })
     }
 }

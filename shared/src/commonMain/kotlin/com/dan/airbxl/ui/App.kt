@@ -65,11 +65,14 @@ fun App(platform: PlatformServices) {
             Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
                     Header(controller)
+                    val onboarding = !controller.settings.onboardingCompleted
                     var tab by remember { mutableIntStateOf(0) }
-                    PrimaryTabRow(selectedTabIndex = tab) {
-                        val t = LocalTr.current
-                        listOf(t(K.TAB_NOW), t(K.TAB_FORECAST), t(K.TAB_SETTINGS)).forEachIndexed { i, label ->
-                            Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
+                    if (!onboarding) {
+                        PrimaryTabRow(selectedTabIndex = tab) {
+                            val t = LocalTr.current
+                            listOf(t(K.TAB_NOW), t(K.TAB_FORECAST), t(K.TAB_SETTINGS)).forEachIndexed { i, label ->
+                                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
+                            }
                         }
                     }
                     if (controller.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -79,7 +82,11 @@ fun App(platform: PlatformServices) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         controller.error?.let { ErrorCard(it) }
-                        when (tab) {
+                        if (onboarding) {
+                            // Première ouverture : les questions avant le conseil, pour ne pas
+                            // afficher une zone calculée avec un profil que la personne n'a pas encore choisi.
+                            Onboarding(controller)
+                        } else when (tab) {
                             0 -> NowScreen(controller)
                             1 -> ForecastScreen(controller)
                             else -> SettingsScreen(controller)

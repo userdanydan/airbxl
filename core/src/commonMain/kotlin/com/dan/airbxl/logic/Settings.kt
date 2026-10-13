@@ -14,9 +14,35 @@ import kotlinx.serialization.json.Json
  */
 
 /**
+ * Pollens prévus par CAMS, dans l'ordre des clés `pollen.species.0` à `4`.
+ * Ne pas réordonner : l'ordinal est l'index du libellé.
+ */
+@Serializable
+enum class PollenTaxon { ALDER, BIRCH, GRASS, MUGWORT, RAGWEED }
+
+/**
+ * Gêne déclarée, pas un seuil médical.
+ * [STRONG] : jaune dès « modéré », rouge dès « élevé » (comportement historique de l'interrupteur unique).
+ * [MILD] : on ignore « modéré », jaune à « élevé », rouge seulement à « très élevé ».
+ */
+@Serializable
+enum class AllergyStrength { MILD, STRONG }
+
+/**
+ * Réponse à « ouvrir quand l'air entrant est humide ». Le détail des seuils est dans [Advisor].
+ * [YES] est le défaut : mêmes seuils qu'avant ce profil (60 % jaune, 70 % rouge).
+ */
+@Serializable
+enum class HumidityBother { NO, YES, ONLY_IF_DOES_NOT_DRY }
+
+/**
  * Réglages de l'utilisateur. Chaque valeur par défaut est un choix « raisonnable pour la plupart » :
  * 21 °C / 55 % est un logement bruxellois typique en saison de chauffe, 7 h–22 h la plage où l'on est
- * réveillé et chez soi.
+ * réveillé et chez soi. Pas d'allergie, et l'humidité compte comme avant le profil personnalisé.
+ *
+ * Les allergies et la gêne face à l'humidité sont des données de santé : uniquement les curseurs
+ * dont l'algorithme a besoin, jamais un texte libre. Elles voyagent dans ce même JSON (appareil et
+ * compte) parce que le serveur recalcule les alertes avec ces réglages.
  */
 @Serializable
 data class Settings(
@@ -40,8 +66,25 @@ data class Settings(
     val closeAlerts: Boolean = true,
     /** Rappel de fermeture après la durée d'aération conseillée. */
     val closeReminder: Boolean = true,
-    /** Allergie au pollen : le pollen devient un critère (jaune dès « modéré », rouge dès « élevé »). */
+    /**
+     * Ancien interrupteur « allergique au pollen », conservé pour les réglages déjà enregistrés.
+     * Vrai et [pollenTaxa] vide = tous les pollens CAMS, gêne [AllergyStrength.STRONG].
+     * Dès que l'utilisateur coche des taxons, on écrit la liste et ce booléen devient « liste non vide ».
+     */
     val pollenAllergy: Boolean = false,
+    /** Taxons cochés. Vide + [pollenAllergy] faux = le pollen n'est pas un critère. */
+    val pollenTaxa: Set<PollenTaxon> = emptySet(),
+    val allergyStrength: AllergyStrength = AllergyStrength.STRONG,
+    /**
+     * Acariens de la poussière : pas un pollen. Abaisse les seuils d'humidité dans [Advisor]
+     * (les populations diminuent quand l'humidité intérieure reste sous environ 50 %).
+     */
+    val dustMites: Boolean = false,
+    /** Déshumidificateur, VMC ou chauffage : l'utilisateur peut faire redescendre l'humidité après une aération courte. */
+    val canControlHumidity: Boolean = false,
+    val humidityBother: HumidityBother = HumidityBother.YES,
+    /** Faux tant que l'utilisateur n'a pas terminé ou passé l'introduction. */
+    val onboardingCompleted: Boolean = false,
     /** Station IRCELINE de référence (null = carte interpolée à la position). */
     val stationId: Int? = null,
     /**
@@ -50,7 +93,29 @@ data class Settings(
      * l'appli la remplit avec la langue du téléphone ou du navigateur.
      */
     val language: String? = null,
-)
+) {
+    /**
+     * Pollens qui comptent vraiment. Une liste vide avec l'ancien interrupteur encore vrai
+     * reprend tous les taxons : sinon un téléphone déjà configuré changerait de conseil
+     * sans que la personne ait rien redit.
+     */
+    fun effectivePollenTaxa(): Set<PollenTaxon> =
+        pollenTaxa.ifEmpty { if (pollenAllergy) PollenTaxon.entries.toSet() else emptySet() }
+
+    /** Écrit la liste explicite et aligne l'ancien booléen, pour ne plus dépendre du repli. */
+    fun withPollenTaxa(taxa: Set<PollenTaxon>): Settings =
+        copy(pollenTaxa = taxa, pollenAllergy = taxa.isNotEmpty())
+}
+
+/**
+ * Cocher le bouleau coche aussi l'aulne : ces pollens (famille des bétulacées) se croisent souvent.
+ * Décocher le bouleau laisse l'aulne : on peut n'être allergique qu'à l'un des deux.
+ */
+fun togglePollenTaxon(selected: Set<PollenTaxon>, taxon: PollenTaxon): Set<PollenTaxon> {
+    val turningOn = taxon !in selected
+    val next = if (turningOn) selected + taxon else selected - taxon
+    return if (turningOn && taxon == PollenTaxon.BIRCH) next + PollenTaxon.ALDER else next
+}
 
 /**
  * Mémoire des alertes, partagée entre l'appli et la tâche de fond (et le serveur pour les comptes).
