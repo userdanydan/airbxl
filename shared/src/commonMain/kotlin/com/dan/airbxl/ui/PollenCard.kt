@@ -26,6 +26,7 @@ import com.dan.airbxl.i18n.K
 import com.dan.airbxl.i18n.Tr
 import com.dan.airbxl.localDay
 import com.dan.airbxl.logic.Advisor
+import com.dan.airbxl.logic.Moulds
 import com.dan.airbxl.nowMs
 import kotlin.math.roundToInt
 
@@ -69,7 +70,8 @@ private fun PollenRows(m: PollenMeasurements, c: AppController, t: Tr) {
     val today = localDay(nowMs())
     val profile = c.settings.effectivePollenTaxa()
     fun inSeason(s: TaxonSeries) = today - s.lastDay <= Advisor.MAX_MEASUREMENT_AGE_DAYS
-    fun inProfile(s: TaxonSeries) = s.taxon.taxon != null && s.taxon.taxon in profile
+    fun inProfile(s: TaxonSeries) =
+        (s.taxon.taxon != null && s.taxon.taxon in profile) || (c.settings.mouldAllergy && s.taxon in Moulds.SPECIES)
 
     if (m.series.none { it.taxon.particle == Particle.POLLEN && inSeason(it) }) {
         Text(t(K.POLLEN_CARD_NONE_IN_SEASON), style = MaterialTheme.typography.bodyMedium)

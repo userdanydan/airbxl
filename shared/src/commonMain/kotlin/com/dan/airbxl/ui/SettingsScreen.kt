@@ -89,6 +89,12 @@ fun SettingsScreen(c: AppController) {
     SectionCard(t(K.SETTINGS_HOW_TITLE)) {
         Text(t(K.SETTINGS_HOW_TEXT), style = MaterialTheme.typography.bodyMedium)
     }
+
+    // Comment les pollens, les moisissures, la pluie et le vent entrent dans le conseil (core/logic/PollenWashout.kt,
+    // Moulds.kt) : visible par l'utilisateur, avec ses chiffres et ses limites.
+    SectionCard(t(K.SETTINGS_WASHOUT_TITLE)) {
+        Text(t(K.SETTINGS_WASHOUT_TEXT), style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 /**

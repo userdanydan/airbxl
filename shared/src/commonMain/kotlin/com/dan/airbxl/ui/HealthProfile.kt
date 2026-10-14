@@ -100,8 +100,14 @@ private fun HealthAllergens(c: AppController) {
             onClick = { c.updateSettings { it.copy(dustMites = !it.dustMites) } },
             label = { Text(t(K.ALLERGEN_DUST_MITES)) },
         )
+        FilterChip(
+            selected = c.settings.mouldAllergy,
+            onClick = { c.updateSettings { it.copy(mouldAllergy = !it.mouldAllergy) } },
+            label = { Text(t(K.ALLERGEN_MOULDS)) },
+        )
     }
-    if (selected.isNotEmpty()) {
+    // La gêne vaut pour les pollens ET les moisissures (mêmes règles dans Advisor).
+    if (selected.isNotEmpty() || c.settings.mouldAllergy) {
         Text(t(K.ONBOARDING_STRENGTH_TITLE), style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StrengthChip(c, AllergyStrength.MILD, t(K.ONBOARDING_STRENGTH_MILD))
@@ -169,6 +175,7 @@ private fun OnboardingSummary(c: AppController) {
         Text(t(strength))
     }
     if (s.dustMites) Text(t(K.ONBOARDING_SUMMARY_MITES))
+    if (s.mouldAllergy) Text(t(K.ONBOARDING_SUMMARY_MOULDS))
     Text(
         when (s.humidityBother) {
             HumidityBother.NO -> t(K.HUMIDITY_CHOICE_NO)

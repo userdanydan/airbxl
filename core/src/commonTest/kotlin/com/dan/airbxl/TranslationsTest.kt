@@ -112,6 +112,7 @@ class TranslationsTest {
             "sciensano.CLADOSPORIUM", "sciensano.ALTERNARIA", "sciensano.BASIDIOSPORES",
             // Unités : « grains/m³ » et « spores/m³ » s'écrivent pareil en anglais.
             "pollen.unit.pollen", "pollen.unit.spore",
+            "mould.species.0", "mould.species.1",
         )
         val fr = allMessages(Lang.FR)
         for (lang in listOf(Lang.NL, Lang.EN)) {

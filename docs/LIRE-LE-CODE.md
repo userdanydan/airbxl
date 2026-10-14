@@ -63,6 +63,8 @@ Lire dans cet ordre. Entre parenthèses : ce qu'on y apprend.
 4. `AlertEngine.kt` — quand envoyer « aérez maintenant » ou « fermez ».
 4 bis. `PollenWashout.kt` — le lessivage du pollen par la pluie : modèle physique (captage par les gouttes, renouvellement
    par le vent, séchage), comparé aux études publiées, et l'exception de l'orage (asthme d'orage).
+4 ter. `Moulds.kt` — les moisissures (Alternaria, Cladosporium) : seuils (dont ceux de Sciensano), comptages récents,
+   lessivage selon la taille des spores.
 
 ### Étape 2 — D'où viennent les données (`core/.../data/Api.kt`)
 5. `AirRepository.load()` — les 4 sources interrogées en parallèle, le filtrage des stations (< 8 km, mesure < 3 h),
@@ -138,6 +140,7 @@ Lire dans cet ordre. Entre parenthèses : ce qu'on y apprend.
 | ajouter un réglage | `Settings.kt` + `SettingsScreen.kt` + textes i18n |
 | changer le profil d'aération (allergies, humidité) | `Settings.kt` (réponses) + `Advisor.kt` (`humidityEffect`, pollen) + `ui/HealthProfile.kt` |
 | changer l'effet de la pluie sur le pollen | `core/.../logic/PollenWashout.kt` (constantes justifiées) + `PollenMeasuredTest` |
+| changer un seuil de moisissures | `core/.../logic/Moulds.kt` + `MouldsTest` |
 | comprendre d'où vient un comptage de pollen | `server/.../SciensanoParser.kt` (+ `SciensanoParserTest`, vérifié contre la newsletter) |
 | Sciensano a changé sa page | `SciensanoParser.kt` ; ré-enregistrer `testdata/api/sciensano_station_bruxelles.html` |
 | ajouter un endpoint | `server/.../MeController.kt` (+ test MockMvc) |

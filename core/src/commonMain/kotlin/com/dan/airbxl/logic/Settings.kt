@@ -80,6 +80,11 @@ data class Settings(
      * (les populations diminuent quand l'humidité intérieure reste sous environ 50 %).
      */
     val dustMites: Boolean = false,
+    /**
+     * Allergie aux moisissures de l'air extérieur (spores d'Alternaria et de Cladosporium, comptées chaque jour
+     * par Sciensano en saison). Les seuils et leur source sont dans [Advisor] (`sporeLevel`).
+     */
+    val mouldAllergy: Boolean = false,
     /** Déshumidificateur, VMC ou chauffage : l'utilisateur peut faire redescendre l'humidité après une aération courte. */
     val canControlHumidity: Boolean = false,
     val humidityBother: HumidityBother = HumidityBother.YES,

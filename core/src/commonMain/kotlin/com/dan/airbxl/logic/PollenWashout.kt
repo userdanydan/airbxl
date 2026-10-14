@@ -59,6 +59,16 @@ object PollenWashout {
      */
     const val MIN_RENEWAL_PER_HOUR = 0.3
 
+    /**
+     * Efficacité de captage des spores de Cladosporium (4 à 12 µm, plus petites qu'un grain de pollen) : à cette
+     * taille, une partie suit le flux d'air autour de la goutte au lieu de la heurter. Valeur basse de la plage
+     * d'impaction (~0,2–0,5) : on suppose un lessivage plus faible que pour le pollen. Les spores d'Alternaria
+     * (20 à 60 µm) se comportent comme le pollen ([COLLECTION_EFFICIENCY]).
+     * Limite connue : ces moisissures sont des « spores de temps sec » (libérées par temps sec et venteux) ;
+     * d'autres spores (basidiospores, ascospores) AUGMENTENT après la pluie : elles ne sont pas dans le profil.
+     */
+    const val SMALL_SPORE_EFFICIENCY = 0.3
+
     /** En dessous (mm/h), pas de lessivage : 0,1 mm/h est aussi la résolution des données d'Open-Meteo. */
     const val MIN_RAIN_MM_H = 0.1
 
@@ -81,14 +91,14 @@ object PollenWashout {
      * en partant d'un air non lavé avant la première. Donner quelques heures passées en tête de liste
      * (voir `Snapshot.recentHours`) : une averse d'il y a 2 h compte encore.
      */
-    fun remainingFractions(hours: List<Hour>): List<Double> {
+    fun remainingFractions(hours: List<Hour>, efficiency: Double = COLLECTION_EFFICIENCY): List<Double> {
         var f = 1.0
         return hours.map { h ->
             val renewal = renewalPerHour(h.windSpeed)
             f = when {
                 isThunderstorm(h.weatherCode) -> 1.0 // pas de crédit : voir l'en-tête (asthme d'orage)
                 h.precipitation >= MIN_RAIN_MM_H -> {
-                    val scavenging = scavengingPerHour(h.precipitation)
+                    val scavenging = scavengingPerHour(h.precipitation, efficiency)
                     val equilibrium = renewal / (renewal + scavenging)
                     equilibrium + (f - equilibrium) * exp(-(renewal + scavenging))
                 }
@@ -99,8 +109,8 @@ object PollenWashout {
     }
 
     /** Taux de captage par la pluie Λ, par heure, pour une intensité [rainMmH] (voir l'en-tête, point 1). */
-    fun scavengingPerHour(rainMmH: Double): Double =
-        if (rainMmH < MIN_RAIN_MM_H) 0.0 else 1.5 * COLLECTION_EFFICIENCY * rainMmH.pow(0.79) / 0.89
+    fun scavengingPerHour(rainMmH: Double, efficiency: Double = COLLECTION_EFFICIENCY): Double =
+        if (rainMmH < MIN_RAIN_MM_H) 0.0 else 1.5 * efficiency * rainMmH.pow(0.79) / 0.89
 
     /** Renouvellement de l'air par le vent, par heure (voir l'en-tête, point 2). */
     fun renewalPerHour(windKmH: Double): Double = maxOf(MIN_RENEWAL_PER_HOUR, windKmH / RAIN_AREA_KM)

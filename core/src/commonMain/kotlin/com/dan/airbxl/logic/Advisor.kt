@@ -44,6 +44,20 @@ data class OutdoorConditions(
     val thunderstorm: Boolean = false,
     /** Âge (jours) du comptage Sciensano récent des espèces cochées ; null si aucun (le pollen vient alors de la prévision). */
     val measuredAgeDays: Int? = null,
+    /** Moisissures comptées par Sciensano, déjà lessivées par la pluie (voir [Moulds]). */
+    val moulds: SporeContext = SporeContext(),
+)
+
+/**
+ * Spores de moisissures pour un moment : [spores] = comptage récent × part restante après la pluie ([remaining],
+ * par espèce) ; [ageDays] = âge du comptage récent (null s'il n'y en a pas) ; [lastAgeDays] = âge du dernier
+ * comptage publié, même ancien.
+ */
+data class SporeContext(
+    val spores: Map<SciensanoTaxon, Double> = emptyMap(),
+    val remaining: Map<SciensanoTaxon, Double> = emptyMap(),
+    val ageDays: Int? = null,
+    val lastAgeDays: Int? = null,
 )
 
 /** Le conseil pour un moment : zone, score, raisons, et grandeurs calculées affichées à l'écran. */
@@ -64,6 +78,8 @@ data class Advice(
     val suggestedMinutes: Int,
     /** Ce que le pollen a pesé dans ce conseil (null : aucune allergie cochée, le pollen n'est pas compté). */
     val pollen: PollenStatus? = null,
+    /** Ce que les moisissures ont pesé (null : allergie aux moisissures non cochée). */
+    val mould: MouldStatus? = null,
 )
 
 /** D'où vient le chiffre de pollen retenu pour un conseil. */
@@ -219,6 +235,7 @@ object Advisor {
         val t = settings.tr
         fun label(aqi: Int) = t("belaqi.$aqi")
         val issues = mutableListOf<Issue>()
+        var thunderstormFlagged = false // un seul avertissement d'asthme d'orage, pollen ou moisissures
         val positives = mutableListOf<String>()
         fun yellow(text: String) { issues += Issue(text, Zone.YELLOW) }
         fun red(text: String) { issues += Issue(text, Zone.RED) }
@@ -293,10 +310,32 @@ object Advisor {
             }
             // Orage pendant la saison d'une espèce cochée : rouge, même si le comptage est bas. Les grains
             // éclatés par l'eau libèrent des fragments fins, plus allergisants (asthme d'orage).
-            if (out.thunderstorm && pollenPeak(out.pollen, taxa) > 0) red(t(K.ADVICE_POLLEN_THUNDERSTORM))
+            if (out.thunderstorm && pollenPeak(out.pollen, taxa) > 0) {
+                red(t(K.ADVICE_POLLEN_THUNDERSTORM))
+                thunderstormFlagged = true
+            }
             // Pluie récente : dire combien de pollen elle a rabattu (seulement si l'effet est net, > 10 %).
             if (out.pollenRemaining < 0.9 && pollenPeak(out.pollen, taxa) > 0) {
                 positives += t(K.ADVICE_POLLEN_WASHED, t.percent((1 - out.pollenRemaining) * 100))
+            }
+        }
+
+        // 6. Moisissures (allergie cochée) : mêmes règles de gêne que le pollen, seuils de [Moulds].
+        if (settings.mouldAllergy) {
+            val levels = out.moulds.spores.mapValues { (taxon, spores) -> Moulds.level(taxon, spores) ?: 0 }
+            val level = levels.values.maxOrNull() ?: 0
+            if (level > 0) {
+                val dominant = Moulds.SPECIES.indexOf(levels.maxBy { it.value }.key)
+                val text = t(K.ADVICE_MOULD, t("pollen.level.$level").lowercase(), t("mould.species.$dominant"))
+                val strong = settings.allergyStrength == AllergyStrength.STRONG
+                when {
+                    level >= 3 || (strong && level >= 2) -> red(text)
+                    level >= 2 || strong -> yellow(text)
+                }
+            }
+            // Alternaria fait partie des allergènes de l'asthme d'orage (spores éclatées par l'eau, comme le pollen).
+            if (out.thunderstorm && !thunderstormFlagged && (out.moulds.spores[SciensanoTaxon.ALTERNARIA] ?: 0.0) > 0) {
+                red(t(K.ADVICE_POLLEN_THUNDERSTORM))
             }
         }
 
@@ -324,7 +363,38 @@ object Advisor {
             absoluteHumidityIn = ahIn,
             suggestedMinutes = suggestedDuration(zone, tIn, tOut, target),
             pollen = pollenStatus(out, settings.effectivePollenTaxa()),
+            mould = if (settings.mouldAllergy) mouldStatus(out.moulds) else null,
         )
+    }
+
+    /** Résumé des moisissures pour l'affichage (voir [MouldStatus]). */
+    private fun mouldStatus(c: SporeContext): MouldStatus {
+        val levels = c.spores.mapValues { (taxon, spores) -> Moulds.level(taxon, spores) ?: 0 }
+        val dominant = levels.maxByOrNull { it.value }?.takeIf { it.value > 0 }?.key
+        return MouldStatus(
+            level = levels.values.maxOrNull() ?: 0,
+            dominantSpecies = dominant?.let { Moulds.SPECIES.indexOf(it) },
+            measuredAgeDays = c.ageDays,
+            lastAgeDays = c.lastAgeDays,
+            remaining = dominant?.let { c.remaining[it] } ?: (c.remaining.values.minOrNull() ?: 1.0),
+        )
+    }
+
+    /**
+     * Moisissures pour chaque heure de [upcoming] : comptage récent de Sciensano × part restante après la pluie,
+     * calculée pour chaque espèce avec l'efficacité de captage de sa taille de spore ([Moulds.washoutEfficiency]).
+     */
+    private fun sporeContexts(s: Snapshot, upcoming: List<PollenWashout.Hour>): List<SporeContext> {
+        val recent = Moulds.recent(s.pollenMeasurements, s.fetchedAtMs)
+        val age = Moulds.SPECIES.mapNotNull { taxon ->
+            s.pollenMeasurements?.series(taxon)?.takeIf { it.taxon in recent }?.let { (localDay(s.fetchedAtMs) - it.lastDay).toInt() }
+        }.minOrNull()?.coerceAtLeast(0)
+        val last = Moulds.lastAgeDays(s.pollenMeasurements, s.fetchedAtMs)
+        val fractions = recent.keys.associateWith { washoutHours(s, upcoming, Moulds.washoutEfficiency(it)) }
+        return upcoming.indices.map { i ->
+            val remaining = fractions.mapValues { it.value[i] }
+            SporeContext(recent.mapValues { (taxon, v) -> v * remaining.getValue(taxon) }, remaining, age, last)
+        }
     }
 
     /** Résumé du pollen pour l'affichage (voir [PollenStatus]) ; null sans espèce cochée. */
@@ -392,12 +462,13 @@ object Advisor {
     /**
      * Niveau 0 à 3 d'un comptage Sciensano, pour l'affichage : arbres (noisetier, aulne, frêne, bouleau,
      * chêne) sur l'échelle des arbres, herbacées (graminées, armoise) sur celle des herbacées, mêmes seuils
-     * que [pollenLevel]. null pour les spores de moisissures : pas d'échelle partagée et reconnue ici.
+     * que [pollenLevel] ; Alternaria et Cladosporium sur les seuils de [Moulds] ; null pour les basidiospores.
      */
     fun measuredLevel(taxon: SciensanoTaxon, grains: Double): Int? = when (taxon) {
         SciensanoTaxon.HAZEL, SciensanoTaxon.ALDER, SciensanoTaxon.ASH, SciensanoTaxon.BIRCH, SciensanoTaxon.OAK -> treeLevel(grains)
         SciensanoTaxon.GRASS, SciensanoTaxon.MUGWORT -> herbLevel(grains)
-        SciensanoTaxon.CLADOSPORIUM, SciensanoTaxon.ALTERNARIA, SciensanoTaxon.BASIDIOSPORES -> null
+        SciensanoTaxon.CLADOSPORIUM, SciensanoTaxon.ALTERNARIA -> Moulds.level(taxon, grains)
+        SciensanoTaxon.BASIDIOSPORES -> null // pas une cause d'allergie courante : pas d'échelle ici
     }
 
     /** Part du pollen mesuré qui reste MAINTENANT après la pluie des dernières heures (1 = air sec). */
@@ -505,6 +576,7 @@ object Advisor {
         measured: Pollen? = null,
         remaining: Double = 1.0,
         measuredAgeDays: Int? = null,
+        moulds: SporeContext = SporeContext(),
     ): Advice = evaluate(
         OutdoorConditions(
             temperature = h.temperature,
@@ -517,6 +589,7 @@ object Advisor {
             pollenRemaining = if (measured != null) remaining else 1.0,
             thunderstorm = PollenWashout.isThunderstorm(h.weatherCode),
             measuredAgeDays = measuredAgeDays,
+            moulds = moulds,
         ),
         indoor, settings,
     )
@@ -574,9 +647,14 @@ object Advisor {
     private fun Pollen.scaled(f: Double) = Pollen(alder * f, birch * f, grass * f, mugwort * f, ragweed * f)
 
     /** Météo des heures écoulées puis de la prévision, au format du modèle de lessivage. */
-    private fun washoutHours(s: Snapshot, upcoming: List<PollenWashout.Hour>): List<Double> =
+    private fun washoutHours(
+        s: Snapshot,
+        upcoming: List<PollenWashout.Hour>,
+        efficiency: Double = PollenWashout.COLLECTION_EFFICIENCY,
+    ): List<Double> =
         PollenWashout.remainingFractions(
-            s.recentHours.map { PollenWashout.Hour(it.precipitation, it.windSpeed, it.humidity, it.weatherCode) } + upcoming
+            s.recentHours.map { PollenWashout.Hour(it.precipitation, it.windSpeed, it.humidity, it.weatherCode) } + upcoming,
+            efficiency,
         ).drop(s.recentHours.size)
 
     /**
@@ -601,6 +679,7 @@ object Advisor {
                 pollenRemaining = if (measured != null) remaining else 1.0,
                 thunderstorm = PollenWashout.isThunderstorm(w.weatherCode),
                 measuredAgeDays = measuredAgeDays(s.pollenMeasurements, settings.effectivePollenTaxa(), s.fetchedAtMs),
+                moulds = sporeContexts(s, listOf(PollenWashout.Hour(w.precipitation, w.windSpeed, w.humidity, w.weatherCode))).single(),
             ),
             indoor, settings,
         )
@@ -615,8 +694,9 @@ object Advisor {
         val measured = measuredPollen(s.pollenMeasurements, s.fetchedAtMs)
         val remaining = washoutHours(s, s.hourly.map { PollenWashout.Hour(it.precipitation, it.windSpeed, it.humidity, it.weatherCode) })
         val age = measuredAgeDays(s.pollenMeasurements, settings.effectivePollenTaxa(), s.fetchedAtMs)
+        val moulds = sporeContexts(s, s.hourly.map { PollenWashout.Hour(it.precipitation, it.windSpeed, it.humidity, it.weatherCode) })
         return s.hourly.mapIndexed { i, h ->
-            HourAdvice(h, if (i == 0 && h.timeMs <= s.fetchedAtMs) current else forHour(h, indoor, settings, measured, remaining[i], age))
+            HourAdvice(h, if (i == 0 && h.timeMs <= s.fetchedAtMs) current else forHour(h, indoor, settings, measured, remaining[i], age, moulds[i]))
         }
     }
 

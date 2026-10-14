@@ -140,10 +140,11 @@ class PollenMeasuredTest {
     }
 
     @Test
-    fun `niveaux affichés - arbres et herbacées sur leur propre échelle, pas de niveau pour les moisissures`() {
+    fun `niveaux affichés - arbres, herbacées et moisissures chacun sur son échelle, basidiospores sans niveau`() {
         assertEquals(2, Advisor.measuredLevel(SciensanoTaxon.OAK, 150.0)) // arbre : élevé dès 100
         assertEquals(3, Advisor.measuredLevel(SciensanoTaxon.GRASS, 150.0)) // herbacée : très élevé dès 150
-        assertEquals(null, Advisor.measuredLevel(SciensanoTaxon.CLADOSPORIUM, 9_000.0))
+        assertEquals(3, Advisor.measuredLevel(SciensanoTaxon.CLADOSPORIUM, 9_000.0)) // > 2 × seuil critique Sciensano
+        assertEquals(null, Advisor.measuredLevel(SciensanoTaxon.BASIDIOSPORES, 9_000.0))
     }
 
     // ---------- Ce que l'écran affiche du pollen ----------

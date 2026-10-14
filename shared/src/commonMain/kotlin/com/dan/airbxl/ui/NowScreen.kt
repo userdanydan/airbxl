@@ -33,6 +33,7 @@ import com.dan.airbxl.i18n.K
 import com.dan.airbxl.i18n.Tr
 import com.dan.airbxl.logic.Advice
 import com.dan.airbxl.logic.Advisor
+import com.dan.airbxl.logic.MouldStatus
 import com.dan.airbxl.logic.PollenSource
 import com.dan.airbxl.logic.PollenStatus
 import com.dan.airbxl.logic.Zone
@@ -119,22 +120,23 @@ fun AdviceDetails(advice: Advice) {
             }
         }
     }
-    PollenLine(advice.pollen)
+    if (advice.pollen == null && advice.mould == null) {
+        // Aucune allergie cochée : on dit comment les faire compter plutôt que de ne rien montrer.
+        Text(t(K.POLLEN_STATUS_NOT_COUNTED), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    advice.pollen?.let { PollenLine(it) }
+    advice.mould?.let { MouldLine(it) }
 }
 
 /**
  * Ligne « Pollen » de chaque conseil, affichée même quand le pollen ne change rien : l'allergique voit qu'il
  * est pris en compte, à quel niveau (espèces cochées), d'où vient le chiffre (comptage Sciensano et son âge,
  * prévision Copernicus ou rien) et ce que la pluie récente en a rabattu (modèle [com.dan.airbxl.logic.PollenWashout]).
- * Sans espèce cochée, la ligne dit comment l'activer plutôt que de disparaître.
+ * Sans aucune allergie cochée, [AdviceDetails] dit comment les activer plutôt que de ne rien montrer.
  */
 @Composable
-fun PollenLine(status: PollenStatus?) {
+fun PollenLine(status: PollenStatus) {
     val t = LocalTr.current
-    if (status == null) {
-        Text(t(K.POLLEN_STATUS_NOT_COUNTED), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        return
-    }
     val level = t("pollen.level.${status.level}") + (status.dominantSpecies?.let { " (" + t("pollen.species.$it") + ")" } ?: "")
     val source = when (status.source) {
         PollenSource.MEASURED -> t(K.POLLEN_STATUS_MEASURED, pollenAge((status.measuredAgeDays ?: 0).toLong(), t))
@@ -149,6 +151,29 @@ fun PollenLine(status: PollenStatus?) {
             Modifier.padding(start = 8.dp),
             style = MaterialTheme.typography.bodyMedium,
         )
+    }
+}
+
+/**
+ * Ligne « Moisissures » (allergie cochée) : niveau d'Alternaria et de Cladosporium comptés par Sciensano, âge du
+ * comptage, part rabattue par la pluie. Sans comptage récent, dit de quand date le dernier (ou qu'il n'y en a pas).
+ */
+@Composable
+fun MouldLine(status: MouldStatus) {
+    val t = LocalTr.current
+    val age = status.measuredAgeDays
+    val parts = if (age != null) {
+        listOfNotNull(
+            t(K.MOULD_STATUS_TITLE, t("pollen.level.${status.level}") + (status.dominantSpecies?.let { " (" + t("mould.species.$it") + ")" } ?: "")),
+            t(K.POLLEN_STATUS_MEASURED, pollenAge(age.toLong(), t)),
+            if (status.remaining < 0.9) t(K.POLLEN_STATUS_WASHOUT, t.percent((1 - status.remaining) * 100)) else null,
+        )
+    } else {
+        listOf(t(K.MOULD_STATUS_TITLE, status.lastAgeDays?.let { t(K.MOULD_STATUS_STALE, pollenAge(it.toLong(), t)) } ?: t(K.MOULD_STATUS_NONE)))
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).background(if (status.measuredAgeDays != null) levelColor(status.level) else MaterialTheme.colorScheme.outlineVariant, CircleShape))
+        Text(parts.joinToString(" · "), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }
 

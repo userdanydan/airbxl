@@ -37,6 +37,10 @@ Pollen (allergiques) : pour chaque espèce cochée, le plus fort entre la prévi
 récent (≤ 4 jours). La pluie rabat le pollen mesuré selon un modèle physique (`PollenWashout.kt` : captage par les gouttes,
 renouvellement par le vent, séchage ; ~20 % restant sous 5 mm/h, retour en quelques heures). Orage : aucune réduction et
 alerte « asthme d'orage ».
+Moisissures (allergie cochée) : Alternaria et Cladosporium comptés par Sciensano, « élevé » au seuil critique de Sciensano
+(500 et 3 000 spores/m³), même lessivage (moins efficace pour les petites spores de Cladosporium, `Moulds.kt`).
+L'appli affiche dans chaque conseil une ligne « Pollen » et « Moisissures » (niveau, source, effet de la pluie) et
+explique le modèle dans Réglages.
 
 Planificateur (`Planner.kt`) : 2 aérations par jour à ~12 h d'intervalle (Bruxelles Environnement), aux meilleures heures
 (plage réglable). Si la 2e tomberait en rouge → une seule aération. Plancher : au moins une par 24 h, même en rouge (5 min au
