@@ -39,7 +39,7 @@ import kotlinx.serialization.json.jsonPrimitive
 /** API de production (Render, Francfort). Pas de secret ici : l'adresse est publique. */
 const val API_BASE_URL = "https://airbxl-api.onrender.com"
 
-/** Erreur renvoyée par l'API, avec un message prêt à afficher (rédigé en français côté serveur). */
+/** Erreur renvoyée par l'API, avec un message prêt à afficher (traduit par le serveur dans la langue envoyée en Accept-Language). */
 class ApiException(val status: Int, message: String) : Exception(message)
 
 /** La session a expiré ou a été révoquée : l'utilisateur doit se reconnecter. */

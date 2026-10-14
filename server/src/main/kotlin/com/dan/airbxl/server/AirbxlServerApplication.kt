@@ -33,7 +33,10 @@ class AirbxlServerApplication {
     @Bean
     fun notifier(): Notifier = LoggingNotifier()
 
-    /** BCrypt par défaut, préfixé ({bcrypt}…) pour pouvoir changer d'algorithme plus tard. */
+    /**
+     * Réveil anticipé du cron (voir CronWaker) : appelle le « /wake » du Worker Cloudflare quand un utilisateur
+     * ouvre ses fenêtres, s'abonne ou change ses réglages. URL vide (dév, tests) = ne fait rien.
+     */
     @Bean
     fun cronWaker(props: AirbxlProperties): CronWaker = HttpCronWaker(props.cronWakeUrl, props.cronSecret)
 

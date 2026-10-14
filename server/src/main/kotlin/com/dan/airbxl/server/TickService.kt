@@ -51,8 +51,16 @@ class TickService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     companion object {
-        /** Réveil de sécurité, même sans rien de prévu : ménage des jetons, rattrapage d'un oubli. */
+        /** Sans aucun abonné : réveil de sécurité seulement (ménage des jetons). */
         const val MAX_SLEEP_MS = 6 * 3_600_000L
+        /**
+         * Avec des abonnés : jamais plus de 2 h sans recalculer leur plan. L'heure de la prochaine aération
+         * vient de la PRÉVISION, qui change (averse annoncée, pic de pollution, embellie) : un plan calculé à
+         * 8 h peut, à 10 h, placer une aération plus tôt que prévu. Sans recalcul, le cron dormirait jusqu'à
+         * l'ancienne heure et l'alerte « aérez » (valable 1 h après le début, voir AlertEngine) serait perdue.
+         * Coût : ~12 réveils/jour ≈ 3 h d'API éveillée (Render l'endort après 15 min), sur 750 h/mois.
+         */
+        const val FORECAST_RECHECK_MS = 2 * 3_600_000L
         /** Fenêtres déclarées ouvertes : on surveille le passage au rouge à ce rythme. */
         const val WINDOWS_OPEN_WATCH_MS = 15 * 60_000L
         /** Jamais plus tôt que ça (évite une boucle si une échéance vient de passer). */
@@ -76,7 +84,7 @@ class TickService(
         }
         var sent = 0
         var removed = 0
-        var next = now + MAX_SLEEP_MS
+        var next = now + FORECAST_RECHECK_MS
         for (uid in users) {
             val (messages, wakeAt) = runCatching { evaluate(uid, snapshot, now) }
                 .onFailure { log.error("Évaluation impossible pour {}", uid, it) }
@@ -98,7 +106,8 @@ class TickService(
 
     /**
      * Calcule les alertes d'un utilisateur, enregistre son nouvel état, et renvoie aussi le prochain
-     * instant où il faudra le réévaluer (null = rien de prévu, le réveil de sécurité suffit).
+     * instant où il faudra le réévaluer (null = rien de prévu : le recalcul toutes les 2 h suffit).
+     * Des fenêtres oubliées ouvertes depuis 3 h sont refermées par AlertEngine : leur surveillance s'arrête.
      */
     private fun evaluate(uid: String, snapshot: Snapshot, now: Long): Pair<List<AlertMessage>, Long?> {
         val settings = store.settings(uid) ?: Settings()

@@ -2,6 +2,9 @@
 #   SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD  (Neon, avec ?sslmode=require)
 #   AIRBXL_JWT_SECRET (≥ 32 caractères aléatoires), AIRBXL_CRON_SECRET, AIRBXL_WEB_BASE_URL,
 #   ALLOWED_ORIGINS (séparées par des virgules)
+#   AIRBXL_CRON_WAKE_URL (optionnel) : URL « /wake » du Worker cron/ ; l'API l'appelle pour avancer le prochain
+#     passage du cron quand un utilisateur ouvre ses fenêtres, s'abonne ou change ses réglages. Vide = pas de
+#     réveil anticipé (le cron passe quand même à l'heure qu'il a reçue de /jobs/tick).
 #   SMTP (optionnel, sinon e-mails journalisés) : SPRING_MAIL_HOST / _PORT / _USERNAME / _PASSWORD, AIRBXL_MAIL_FROM
 spring:
   application.name: airbxl-server
@@ -11,8 +14,8 @@ spring:
     connection-timeout: 10000  # ms (Neon se réveille en < 1 s)
   mail.properties.mail.smtp.starttls.enable: true
   # Erreurs au format Problem Details (RFC 9457) : {"status":409,"detail":"Un compte existe déjà…"}.
-  # Les messages des ResponseStatusException sont rédigés pour l'utilisateur, en français :
-  # l'appli affiche « detail » tel quel.
+  # « detail » est rédigé pour l'utilisateur, dans la langue de l'en-tête Accept-Language
+  # (ApiError + messages_*.properties, voir ApiErrors.kt) : l'appli l'affiche tel quel.
   mvc.problemdetails.enabled: true
 
 airbxl:

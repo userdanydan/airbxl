@@ -30,6 +30,9 @@ services:
         sync: false
       - key: AIRBXL_CRON_SECRET
         sync: false
+      # URL « /wake » du Worker cron/ (réveil anticipé du cron, voir CronWaker.kt) ; valeur gérée dans Infisical.
+      - key: AIRBXL_CRON_WAKE_URL
+        sync: false
       - key: ALLOWED_ORIGINS
         value: https://airbxl.pages.dev
       - key: AIRBXL_WEB_BASE_URL

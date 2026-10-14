@@ -7,6 +7,13 @@ Android + site web (Compose Multiplatform), API Spring Boot, en français, néer
 - Site : https://airbxl.pages.dev
 - API : https://airbxl-api.onrender.com (`/actuator/health`)
 
+## Documentation
+Toute la documentation est dans le dossier [`docs/`](docs/) :
+- 📖 **[Lire le code](docs/LIRE-LE-CODE.md)** — point d'entrée : l'appli racontée de la donnée à la notification,
+  et l'ordre de lecture des fichiers.
+- 🔍 [Revues critiques](docs/revues/) — une par cycle de mise en production.
+- 🛠️ [CLAUDE.md](CLAUDE.md) — conventions, tests, CI, déploiement et secrets.
+
 ## Sources (gratuites, sans clé)
 - **IRCELINE** : carte RIO-IFDM interpolée à la position (BelAQI officiel, comme BelAir) et mesures horaires des stations
   à moins de 8 km (PM2.5, PM10, NO2, O3), pondérées par la distance.
@@ -16,10 +23,10 @@ Android + site web (Compose Multiplatform), API Spring Boot, en français, néer
 
 ## Algorithme (`core/.../logic/`)
 Chaque heure est classée en 3 zones (`Advisor.kt`) :
-- **Bleu – idéal** : *tous* les critères réunis — BelAQI ≤ 3, PM2.5 ≤ 10, PM10 ≤ 20, NO2 ≤ 20, O3 ≤ 80 µg/m³ (nettement sous
-  l'OMS 2021), pluie < 20 %, vent ≤ 30 km/h, humidité après aération 30–60 %, pas plus chaud dehors que dedans, pollen nul
+- **Bleu – idéal** : *tous* les critères réunis — BelAQI ≤ 3, PM2.5 ≤ 10, PM10 ≤ 20, NO2 ≤ 20, O3 ≤ 80 µg/m³ (valeurs
+  limites annuelles UE 2030, BelAQI « bon » ; justification seuil par seuil dans `Advisor.kt`), pluie < 20 %, vent ≤ 30 km/h, humidité après aération 30–60 %, pas plus chaud dehors que dedans, pollen nul
   (si allergie).
-- **Jaune – acceptable** : jusqu'à ~les seuils OMS (PM2.5 20, PM10 40, NO2 40, O3 120), BelAQI ≤ 5, pluie < 50 %, vent ≤ 50 km/h.
+- **Jaune – acceptable** : jusqu'aux bornes BelAQI 4–5 (PM2.5 20, PM10 40, NO2 40, O3 120 ; au-dessus de l'OMS 24 h pour PM2.5 et NO2), BelAQI ≤ 5, pluie < 50 %, vent ≤ 50 km/h.
 - **Rouge – à éviter** : au-delà.
 
 Planificateur (`Planner.kt`) : 2 aérations par jour à ~12 h d'intervalle (Bruxelles Environnement), aux meilleures heures
@@ -37,8 +44,7 @@ moment le moins pollué). Durée : 15 min (doux), 8–10 min (froid), raccourcie
 | `e2e/` | Tests Playwright sur le site |
 | `i18n/` | Textes de l'appli : `messages_fr/nl/en.properties` |
 
-**Pour comprendre le code : `docs/LIRE-LE-CODE.md`** (l'appli racontée de la donnée à la notification, et l'ordre de lecture des fichiers).
-Détails (tests, conventions, déploiement) : `CLAUDE.md`. Revues critiques successives : `docs/revues/`.
+**Pour comprendre le code : [`docs/LIRE-LE-CODE.md`](docs/LIRE-LE-CODE.md)** (voir aussi [Documentation](#documentation)).
 
 ## Lancer
 - **Web (dev)** : `./gradlew :shared:wasmJsBrowserDevelopmentRun` puis http://localhost:8080
@@ -52,5 +58,5 @@ Détails (tests, conventions, déploiement) : `CLAUDE.md`. Revues critiques succ
   ne sont pas encore en place.
 
 ## Hébergement (gratuit)
-Cloudflare Pages (site), Render (API), Neon (base Postgres, sauvegarde hebdomadaire chiffrée par GitHub Actions),
+Cloudflare Pages (site), Render (API), Neon (base Postgres, sauvegarde quotidienne chiffrée et vérifiée par GitHub Actions),
 Cloudflare Workers (cron). Déploiement automatique quand la CI est verte.

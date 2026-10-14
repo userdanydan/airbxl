@@ -21,6 +21,7 @@ Le profil ne part pas vers Sciensano, IRCELINE ni Open-Meteo : ces appels ne con
 | IRCELINE, Open-Meteo | Coordonnées d'Anderlecht, pas le profil | Mesures et prévisions | À confirmer dans les conditions de chaque service |
 | Neon Postgres, Render (API), Cloudflare (Pages, Worker) | Compte, réglages, état | Hébergement | Francfort pour Neon et Render (décrit dans `CLAUDE.md`) ; DPA à confirmer, pas revu ce tour |
 | SMTP éventuel | Adresse e-mail, contenu du message | Mot de passe oublié | Selon `spring.mail.host` |
+| healthchecks.io (facultatif, si le secret `HEALTHCHECK_URL` existe) | Aucune donnée personnelle : un `POST` vide envoyé par le Worker Cloudflare (adresse IP de Cloudflare, pas celle d'un utilisateur) | Être prévenu par e-mail si le cron s'arrête | Service hors appli ; à vérifier au moment d'activer la sonde |
 
 ## Constats ouverts
 | Gravité | Constat | Proposition | Statut |

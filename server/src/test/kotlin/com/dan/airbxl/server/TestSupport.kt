@@ -89,11 +89,24 @@ class TestInfra {
     fun recordingWaker() = RecordingWaker()
 
     @Bean
+    fun fixtureEdits() = FixtureEdits()
+
+    @Bean
     @Primary
-    fun fixtureAirRepository() = AirRepository(HttpClient(MockEngine { req ->
+    fun fixtureAirRepository(edits: FixtureEdits) = AirRepository(HttpClient(MockEngine { req ->
         fixtureFor(req.url)?.let { name ->
             val body = requireNotNull(javaClass.getResource("/api/$name")) { "fixture manquante : $name" }.readText()
-            respond(body, HttpStatusCode.OK, headersOf("Content-Type", "application/json"))
+            respond(edits.apply(name, body), HttpStatusCode.OK, headersOf("Content-Type", "application/json"))
         } ?: respond("not found", HttpStatusCode.NotFound)
     }))
+}
+
+/**
+ * Retouches des réponses enregistrées, pour simuler une prévision qui CHANGE en cours de journée (averse
+ * annoncée…) sans enregistrer d'autres fichiers. [weather] reçoit le JSON Open-Meteo météo d'origine.
+ * Remis à zéro par chaque test qui s'en sert (bean partagé par toute la suite).
+ */
+class FixtureEdits {
+    var weather: (String) -> String = { it }
+    fun apply(name: String, body: String) = if (name == "openmeteo_weather.json") weather(body) else body
 }

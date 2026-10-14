@@ -115,13 +115,18 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: cron
-          preCommands: ./ensure-kv.sh
+          # Sonde healthchecks.io (facultative, voir worker.js) : envoyée au Worker seulement si le secret
+          # HEALTHCHECK_URL existe dans GitHub ; tant qu'il n'existe pas, le déploiement fonctionne sans sonde.
+          preCommands: |
+            ./ensure-kv.sh
+            if [ -n "$HEALTHCHECK_URL" ]; then printf '%s' "$HEALTHCHECK_URL" | npx wrangler secret put HEALTHCHECK_URL; fi
           secrets: |
             API_URL
             CRON_SECRET
         env:
           API_URL: ${{ vars.API_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
           # Pour ensure-kv.sh (commandes wrangler lancées avant le déploiement)
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
