@@ -60,20 +60,35 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew :shared:wasmJsBrowserDistribution
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: e2e/package-lock.json
+      # Chromium (~150 Mo) gardé d'une CI à l'autre : retéléchargé seulement si la version de Playwright change.
+      - name: Cache de Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+      # La compilation Wasm de production (~5 min) est l'étape la plus longue : l'installation des outils de test
+      # (npm, Chromium et ses bibliothèques système) se fait EN MÊME TEMPS, en arrière-plan, au lieu d'après.
+      # Son code de retour est écrit dans un fichier, relu plus bas (un échec d'installation fait échouer le job).
+      - name: Installation des outils e2e (en arrière-plan)
+        working-directory: e2e
+        run: |
+          ( npm ci && npx playwright install --with-deps chromium; echo $? > /tmp/e2e-install.status ) > /tmp/e2e-install.log 2>&1 &
+      - run: ./gradlew :shared:wasmJsBrowserDistribution
       - name: Tests du Worker de cron
         working-directory: cron
         run: node --test
-      - working-directory: e2e
+      - name: Fin de l'installation des outils e2e
         run: |
-          npm ci
-          npx playwright install --with-deps chromium
-          npx playwright test
+          while [ ! -f /tmp/e2e-install.status ]; do sleep 2; done
+          cat /tmp/e2e-install.log
+          exit "$(cat /tmp/e2e-install.status)"
+      - working-directory: e2e
+        run: npx playwright test
       - if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: actions/upload-artifact@v7
         with:
