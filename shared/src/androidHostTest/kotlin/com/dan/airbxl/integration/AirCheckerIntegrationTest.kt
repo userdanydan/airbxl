@@ -23,14 +23,14 @@ class AirCheckerIntegrationTest {
     @Test
     fun backgroundCheckPersistsStateWithoutTheUi() = runTest {
         val platform = FakePlatform()
-        AirChecker(platform, fixtureRepository()).runBackgroundCheck()
+        AirChecker(platform, fixtureRepository(), fixturePollenApi()).runBackgroundCheck()
         assertNotNull(SettingsRepository(platform.store).loadState().lastZone)
     }
 
     @Test
     fun sensorReadingIsTimestampedAndAStaleOneDoesNotBreakTheBackgroundCheck() {
         val platform = FakePlatform()
-        val checker = AirChecker(platform, fixtureRepository())
+        val checker = AirChecker(platform, fixtureRepository(), fixturePollenApi())
         checker.saveLastIndoor(Indoor(23.5, 61.0))
         assertTrue(platform.store.map.getValue("last_indoor").startsWith("23.5;61.0;"))
 
@@ -43,7 +43,7 @@ class AirCheckerIntegrationTest {
     fun closeReminderFiresOnceWhenDue() {
         val platform = FakePlatform()
         val repo = SettingsRepository(platform.store)
-        val checker = AirChecker(platform, fixtureRepository())
+        val checker = AirChecker(platform, fixtureRepository(), fixturePollenApi())
 
         repo.saveState(AlertState(plannedCloseAtMs = nowMs() + 3_600_000L))
         checker.fireCloseReminderIfDue()
@@ -59,7 +59,7 @@ class AirCheckerIntegrationTest {
     @Test
     fun startCollectsSensorsAndSchedulesBackgroundChecks() = runTest {
         val platform = FakePlatform()
-        val app = AppController(platform, backgroundScope, fixtureRepository())
+        val app = AppController(platform, backgroundScope, fixtureRepository(), pollenApi = fixturePollenApi())
 
         app.start()
         runCurrent()
@@ -72,7 +72,7 @@ class AirCheckerIntegrationTest {
     @Test
     fun notificationPermissionIsPolledUntilGranted() = runTest {
         val platform = FakePlatform(allowed = false)
-        val app = AppController(platform, backgroundScope, fixtureRepository())
+        val app = AppController(platform, backgroundScope, fixtureRepository(), pollenApi = fixturePollenApi())
 
         app.requestNotifications()
         platform.allowed = true

@@ -18,7 +18,7 @@ class AppControllerIntegrationTest {
     @Test
     fun refreshProducesAdviceAndPersistsAlertState() = runTest {
         val platform = FakePlatform()
-        val app = AppController(platform, backgroundScope, fixtureRepository())
+        val app = AppController(platform, backgroundScope, fixtureRepository(), pollenApi = fixturePollenApi())
 
         app.refresh()
 
@@ -30,7 +30,7 @@ class AppControllerIntegrationTest {
 
     @Test
     fun networkFailureIsShownToTheUser() = runTest {
-        val app = AppController(FakePlatform(), backgroundScope, fixtureRepository { respondError(HttpStatusCode.BadGateway) })
+        val app = AppController(FakePlatform(), backgroundScope, fixtureRepository { respondError(HttpStatusCode.BadGateway) }, pollenApi = fixturePollenApi())
 
         app.refresh()
 
@@ -42,7 +42,7 @@ class AppControllerIntegrationTest {
     @Test
     fun windowsOpenedSchedulesCloseReminderAndClosedCancelsIt() = runTest {
         val platform = FakePlatform()
-        val app = AppController(platform, backgroundScope, fixtureRepository())
+        val app = AppController(platform, backgroundScope, fixtureRepository(), pollenApi = fixturePollenApi())
 
         app.markWindowsOpened(10)
         val closeAt = assertNotNull(app.alertState.plannedCloseAtMs)
@@ -56,7 +56,7 @@ class AppControllerIntegrationTest {
     @Test
     fun disablingAllAlertsStopsBackgroundChecks() = runTest {
         val platform = FakePlatform()
-        val app = AppController(platform, backgroundScope, fixtureRepository())
+        val app = AppController(platform, backgroundScope, fixtureRepository(), pollenApi = fixturePollenApi())
 
         app.updateSettings { it.copy(openAlerts = false, closeAlerts = false) }
 
@@ -69,7 +69,7 @@ class AppControllerIntegrationTest {
         var down = false
         val app = AppController(FakePlatform(), backgroundScope, fixtureRepository { req ->
             if (down && req.url.host == "api.open-meteo.com") respondError(HttpStatusCode.ServiceUnavailable) else null
-        })
+        }, pollenApi = fixturePollenApi())
         app.refresh()
         val before = app.snapshot
         down = true

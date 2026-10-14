@@ -47,6 +47,7 @@ class TickService(
     private val notifier: Notifier,
     private val clock: Clock,
     private val accounts: AccountStore,
+    private val pollen: PollenService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -76,7 +77,9 @@ class TickService(
         // Personne à prévenir : inutile d'interroger IRCELINE / Open-Meteo, on se rendort.
         if (users.isEmpty()) return TickReport(0, 0, 0, purged, nextTickAt = now + MAX_SLEEP_MS)
         val snapshot = try {
-            runBlocking { airRepository.load(now) }
+            // Comptages de Sciensano : le conseil des abonnés allergiques en tient compte, comme dans l'appli.
+            // Facultatifs : s'ils manquent, le conseil se fait avec la seule prévision Copernicus.
+            runBlocking { airRepository.load(now) }.copy(pollenMeasurements = pollen.current())
         } catch (e: Exception) {
             // Visible dans les logs Render ET dans ceux du Worker (qui reçoit un 503) : pas de panne silencieuse.
             log.error("Passage du cron impossible : données indisponibles ({})", e.message)

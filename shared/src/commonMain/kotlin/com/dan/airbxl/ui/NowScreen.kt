@@ -87,6 +87,7 @@ fun NowScreen(c: AppController) {
     ZoneCard(c, advice)
     PlanCard(c)
     AirCard(c)
+    PollenCard(c)
     WeatherCard(c, advice)
     IndoorCard(c, advice)
 }

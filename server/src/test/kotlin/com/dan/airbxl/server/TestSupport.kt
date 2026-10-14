@@ -91,6 +91,19 @@ class TestInfra {
     @Bean
     fun fixtureEdits() = FixtureEdits()
 
+    /** Page « Station de Bruxelles » de Sciensano enregistrée le 2026-10-14 (comptages jusqu'au 7 octobre). */
+    @Bean
+    @Primary
+    fun fixtureSciensanoClient(sciensano: SciensanoFixture) = SciensanoClient(HttpClient(MockEngine {
+        sciensano.calls++
+        if (sciensano.down) respond("down", HttpStatusCode.ServiceUnavailable)
+        else if (sciensano.redirect) respond("", HttpStatusCode.Found, headersOf("Location", "https://ailleurs.example.invalid/"))
+        else respond(sciensano.page, HttpStatusCode.OK, headersOf("Content-Type", "text/html; charset=utf-8"))
+    }))
+
+    @Bean
+    fun sciensanoFixture() = SciensanoFixture()
+
     @Bean
     @Primary
     fun fixtureAirRepository(edits: FixtureEdits) = AirRepository(HttpClient(MockEngine { req ->
@@ -99,6 +112,19 @@ class TestInfra {
             respond(edits.apply(name, body), HttpStatusCode.OK, headersOf("Content-Type", "application/json"))
         } ?: respond("not found", HttpStatusCode.NotFound)
     }))
+}
+
+/**
+ * Page de Sciensano servie aux tests, et panne simulée ([down]). [calls] compte les téléchargements, pour
+ * vérifier qu'on ne relit pas leur site à chaque requête. Remis à zéro par les tests qui s'en servent.
+ */
+class SciensanoFixture {
+    val original: String = requireNotNull(javaClass.getResource("/api/sciensano_station_bruxelles.html")).readText()
+    @Volatile var page: String = original
+    @Volatile var down = false
+    /** Réponse 302 vers un autre hôte, au lieu de la page. */
+    @Volatile var redirect = false
+    @Volatile var calls = 0
 }
 
 /**

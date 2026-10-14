@@ -1,6 +1,8 @@
 package com.dan.airbxl.server
 
 import com.dan.airbxl.data.AirRepository
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.security.crypto.factory.PasswordEncoderFactories
@@ -28,6 +30,20 @@ class AirbxlServerApplication {
     /** Même client API que les applis (logique de :core). */
     @Bean
     fun airRepository(): AirRepository = AirRepository()
+
+    /**
+     * Lecture de la page de Sciensano (comptages de pollens, voir PollenService). Délais courts : une page
+     * de Sciensano lente ne doit pas bloquer `GET /pollen` ni le cron (on sert alors la récolte précédente).
+     */
+    @Bean
+    fun sciensanoClient(): SciensanoClient = SciensanoClient(HttpClient {
+        // Pas de redirection suivie : l'adresse lue reste exactement celle du code (pas de détour vers un autre hôte).
+        followRedirects = false
+        install(HttpTimeout) {
+            connectTimeoutMillis = 10_000
+            requestTimeoutMillis = 30_000
+        }
+    })
 
     /** Envoi des notifications : pour l'instant journalisation seulement (Web Push à venir). */
     @Bean

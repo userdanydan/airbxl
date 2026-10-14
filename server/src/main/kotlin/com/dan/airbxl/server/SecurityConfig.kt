@@ -2,6 +2,7 @@ package com.dan.airbxl.server
 
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.http.HttpMethod
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.web.SecurityFilterChain
@@ -13,6 +14,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource
  * - /auth : public (inscription, connexion, rafraîchissement, mot de passe oublié).
  * - /api : jeton d'accès émis par ce serveur (JWT HS256, voir TokenService) obligatoire.
  * - /jobs : protégé par le secret de cron (vérifié dans JobsController).
+ * - /pollen : public, en lecture (comptages publics de Sciensano, rien de personnel).
  */
 @Configuration
 class SecurityConfig {
@@ -24,6 +26,7 @@ class SecurityConfig {
         .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
         .authorizeHttpRequests {
             it.requestMatchers("/actuator/health", "/auth/**", "/jobs/**").permitAll()
+            it.requestMatchers(HttpMethod.GET, "/pollen").permitAll()
             it.anyRequest().authenticated()
         }
         .oauth2ResourceServer { it.jwt { } }
@@ -41,5 +44,6 @@ class SecurityConfig {
             }
             registerCorsConfiguration("/api/**", cors)
             registerCorsConfiguration("/auth/**", cors)
+            registerCorsConfiguration("/pollen", cors)
         }
 }

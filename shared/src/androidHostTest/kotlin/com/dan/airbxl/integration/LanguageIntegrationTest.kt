@@ -17,7 +17,7 @@ class LanguageIntegrationTest {
     @Test
     fun premierLancementLaLangueDuTelephoneEstRetenueEtEnregistree() = runTest {
         val platform = FakePlatform(languageTag = "nl-BE")
-        val app = AppController(platform, backgroundScope, fixtureRepository())
+        val app = AppController(platform, backgroundScope, fixtureRepository(), pollenApi = fixturePollenApi())
 
         assertEquals("nl", app.settings.language)
         assertEquals("Nu", app.tr(K.TAB_NOW))
@@ -27,15 +27,15 @@ class LanguageIntegrationTest {
     @Test
     fun uneLangueDejaChoisieNEstPasRemplaceeParCelleDuTelephone() = runTest {
         val store = MemoryStore()
-        AppController(FakePlatform(store, languageTag = "en-US"), backgroundScope, fixtureRepository()).setLanguage(Lang.FR)
+        AppController(FakePlatform(store, languageTag = "en-US"), backgroundScope, fixtureRepository(), pollenApi = fixturePollenApi()).setLanguage(Lang.FR)
 
-        val relaunched = AppController(FakePlatform(store, languageTag = "en-US"), backgroundScope, fixtureRepository())
+        val relaunched = AppController(FakePlatform(store, languageTag = "en-US"), backgroundScope, fixtureRepository(), pollenApi = fixturePollenApi())
         assertEquals("fr", relaunched.settings.language)
     }
 
     @Test
     fun changerDeLangueTraduitAussiLesConseilsEtLesMessages() = runTest {
-        val app = AppController(FakePlatform(), backgroundScope, fixtureRepository())
+        val app = AppController(FakePlatform(), backgroundScope, fixtureRepository(), pollenApi = fixturePollenApi())
         app.refresh()
         assertTrue(app.advice!!.issues.first().text.startsWith("Indice BelAQI"))
 

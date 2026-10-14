@@ -3,10 +3,13 @@ package com.dan.airbxl.logic
 import com.dan.airbxl.data.AirValues
 import com.dan.airbxl.data.HourForecast
 import com.dan.airbxl.data.Pollen
+import com.dan.airbxl.data.PollenMeasurements
 import com.dan.airbxl.data.Pollutant
+import com.dan.airbxl.data.SciensanoTaxon
 import com.dan.airbxl.data.Snapshot
 import com.dan.airbxl.i18n.K
 import com.dan.airbxl.i18n.tr
+import com.dan.airbxl.localDay
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
@@ -31,9 +34,14 @@ data class OutdoorConditions(
     val precipitationProbability: Double,
     val windSpeed: Double,
     val air: AirValues,
+    /** Pollen effectif : prévision Copernicus et mesure Sciensano récente lessivée (voir [Advisor.effectivePollen]). */
     val pollen: Pollen?,
     /** BelAQI officiel IRCELINE (interpolation RIO-IFDM) ; sinon calculé à partir de [air]. */
     val officialBelAqi: Int? = null,
+    /** Part du pollen mesuré qui reste après une pluie récente (1 = air sec, voir [PollenWashout]). */
+    val pollenRemaining: Double = 1.0,
+    /** Orage à cette heure (codes OMM 95–99) : risque d'asthme d'orage pour les allergiques. */
+    val thunderstorm: Boolean = false,
 )
 
 /** Le conseil pour un moment : zone, score, raisons, et grandeurs calculées affichées à l'écran. */
@@ -250,6 +258,13 @@ object Advisor {
                     level >= 2 || strong -> yellow(text)
                 }
             }
+            // Orage pendant la saison d'une espèce cochée : rouge, même si le comptage est bas. Les grains
+            // éclatés par l'eau libèrent des fragments fins, plus allergisants (asthme d'orage).
+            if (out.thunderstorm && pollenPeak(out.pollen, taxa) > 0) red(t(K.ADVICE_POLLEN_THUNDERSTORM))
+            // Pluie récente : dire combien de pollen elle a rabattu (seulement si l'effet est net, > 10 %).
+            if (out.pollenRemaining < 0.9 && pollenPeak(out.pollen, taxa) > 0) {
+                positives += t(K.ADVICE_POLLEN_WASHED, t.percent((1 - out.pollenRemaining) * 100))
+            }
         }
 
         val zone = when {
@@ -307,9 +322,27 @@ object Advisor {
     fun pollenLevel(p: Pollen, taxa: Set<PollenTaxon> = PollenTaxon.entries.toSet()): Int {
         val tree = peak(p, taxa.filter { it == PollenTaxon.ALDER || it == PollenTaxon.BIRCH })
         val herb = peak(p, taxa.filter { it == PollenTaxon.GRASS || it == PollenTaxon.MUGWORT || it == PollenTaxon.RAGWEED })
-        val treeLevel = when { tree >= 400 -> 3; tree >= 100 -> 2; tree >= 20 -> 1; else -> 0 }
-        val herbLevel = when { herb >= 150 -> 3; herb >= 50 -> 2; herb >= 10 -> 1; else -> 0 }
-        return maxOf(treeLevel, herbLevel)
+        return maxOf(treeLevel(tree), herbLevel(herb))
+    }
+
+    private fun treeLevel(grains: Double) = when { grains >= 400 -> 3; grains >= 100 -> 2; grains >= 20 -> 1; else -> 0 }
+    private fun herbLevel(grains: Double) = when { grains >= 150 -> 3; grains >= 50 -> 2; grains >= 10 -> 1; else -> 0 }
+
+    /**
+     * Niveau 0 à 3 d'un comptage Sciensano, pour l'affichage : arbres (noisetier, aulne, frêne, bouleau,
+     * chêne) sur l'échelle des arbres, herbacées (graminées, armoise) sur celle des herbacées, mêmes seuils
+     * que [pollenLevel]. null pour les spores de moisissures : pas d'échelle partagée et reconnue ici.
+     */
+    fun measuredLevel(taxon: SciensanoTaxon, grains: Double): Int? = when (taxon) {
+        SciensanoTaxon.HAZEL, SciensanoTaxon.ALDER, SciensanoTaxon.ASH, SciensanoTaxon.BIRCH, SciensanoTaxon.OAK -> treeLevel(grains)
+        SciensanoTaxon.GRASS, SciensanoTaxon.MUGWORT -> herbLevel(grains)
+        SciensanoTaxon.CLADOSPORIUM, SciensanoTaxon.ALTERNARIA, SciensanoTaxon.BASIDIOSPORES -> null
+    }
+
+    /** Part du pollen mesuré qui reste MAINTENANT après la pluie des dernières heures (1 = air sec). */
+    fun pollenRemainingNow(s: Snapshot): Double {
+        val w = s.weather
+        return washoutHours(s, listOf(PollenWashout.Hour(w.precipitation, w.windSpeed, w.humidity, w.weatherCode))).last()
     }
 
     /** Plus forte concentration parmi les taxons demandés (grains/m³), 0 si aucun. */
@@ -400,8 +433,17 @@ object Advisor {
 
     private class HumidityEffect(val issues: List<Issue>, val positives: List<String>)
 
-    /** Conseil pour une heure de la PRÉVISION (air prévu par CAMS recalé, météo prévue). */
-    fun forHour(h: HourForecast, indoor: Indoor, settings: Settings): Advice = evaluate(
+    /**
+     * Conseil pour une heure de la PRÉVISION (air prévu par CAMS recalé, météo prévue). [measured] : comptage
+     * Sciensano récent (voir [measuredPollen]) ; [remaining] : part qu'en laisse la pluie à cette heure.
+     */
+    fun forHour(
+        h: HourForecast,
+        indoor: Indoor,
+        settings: Settings,
+        measured: Pollen? = null,
+        remaining: Double = 1.0,
+    ): Advice = evaluate(
         OutdoorConditions(
             temperature = h.temperature,
             humidity = h.humidity,
@@ -409,10 +451,70 @@ object Advisor {
             precipitationProbability = h.precipitationProbability,
             windSpeed = h.windSpeed,
             air = h.air,
-            pollen = h.pollen,
+            pollen = effectivePollen(h.pollen, measured, remaining),
+            pollenRemaining = if (measured != null) remaining else 1.0,
+            thunderstorm = PollenWashout.isThunderstorm(h.weatherCode),
         ),
         indoor, settings,
     )
+
+    /**
+     * Ancienneté maximale (jours) d'un comptage Sciensano pour qu'il compte dans le conseil. Les lames sont
+     * lues les jours ouvrables, avec ~1 jour de retard : le lundi matin, la dernière valeur peut dater du
+     * jeudi ou du vendredi. Au-delà de 4 jours, l'espèce n'est plus publiée (fin de saison) : on l'ignore.
+     */
+    const val MAX_MEASUREMENT_AGE_DAYS = 4
+
+    /**
+     * Pollen mesuré par Sciensano à Bruxelles, ramené aux espèces du profil : dernière valeur de chaque espèce
+     * si elle date de [MAX_MEASUREMENT_AGE_DAYS] jours au plus, 0 sinon. null sans mesures du tout. L'ambroisie
+     * n'est pas comptée chaque jour à Bruxelles : 0 (la prévision Copernicus la couvre).
+     */
+    fun measuredPollen(m: PollenMeasurements?, atMs: Long): Pollen? {
+        if (m == null) return null
+        val today = localDay(atMs)
+        fun recent(taxon: PollenTaxon): Double = m.series
+            .firstOrNull { it.taxon.taxon == taxon && today - it.lastDay <= MAX_MEASUREMENT_AGE_DAYS }
+            ?.latest ?: 0.0
+        return Pollen(
+            alder = recent(PollenTaxon.ALDER),
+            birch = recent(PollenTaxon.BIRCH),
+            grass = recent(PollenTaxon.GRASS),
+            mugwort = recent(PollenTaxon.MUGWORT),
+            ragweed = recent(PollenTaxon.RAGWEED),
+        )
+    }
+
+    /**
+     * Pollen retenu pour une heure, espèce par espèce : le plus fort entre la prévision Copernicus et la
+     * mesure Sciensano récente multipliée par la part qu'en laisse la pluie ([remaining]).
+     *
+     * Pourquoi le maximum : chaque source a son angle mort. Copernicus est un modèle à maille d'une dizaine
+     * de km qui met 0 dès qu'il ne simule pas une espèce (et ne couvre pas les fins de saison locales) ;
+     * Sciensano mesure vraiment à Bruxelles, mais une moyenne d'hier. Pour un allergique, ignorer celle qui
+     * voit le pollen serait dangereux.
+     * Pourquoi lessiver seulement la mesure : Copernicus calcule déjà le dépôt par la pluie (voir [PollenWashout]).
+     */
+    fun effectivePollen(forecast: Pollen?, measured: Pollen?, remaining: Double): Pollen? {
+        if (measured == null) return forecast
+        val m = measured.scaled(remaining)
+        if (forecast == null) return m
+        return Pollen(
+            alder = maxOf(forecast.alder, m.alder),
+            birch = maxOf(forecast.birch, m.birch),
+            grass = maxOf(forecast.grass, m.grass),
+            mugwort = maxOf(forecast.mugwort, m.mugwort),
+            ragweed = maxOf(forecast.ragweed, m.ragweed),
+        )
+    }
+
+    private fun Pollen.scaled(f: Double) = Pollen(alder * f, birch * f, grass * f, mugwort * f, ragweed * f)
+
+    /** Météo des heures écoulées puis de la prévision, au format du modèle de lessivage. */
+    private fun washoutHours(s: Snapshot, upcoming: List<PollenWashout.Hour>): List<Double> =
+        PollenWashout.remainingFractions(
+            s.recentHours.map { PollenWashout.Hour(it.precipitation, it.windSpeed, it.humidity, it.weatherCode) } + upcoming
+        ).drop(s.recentHours.size)
 
     /**
      * Conseil pour MAINTENANT : mesures réelles plutôt que prévision (air IRCELINE à la position ou à la
@@ -421,6 +523,8 @@ object Advisor {
     fun now(s: Snapshot, indoor: Indoor, settings: Settings): Advice {
         val w = s.weather
         val firstHour = s.hourly.firstOrNull()
+        val measured = measuredPollen(s.pollenMeasurements, s.fetchedAtMs)
+        val remaining = pollenRemainingNow(s)
         return evaluate(
             OutdoorConditions(
                 temperature = w.temperature,
@@ -429,8 +533,10 @@ object Advisor {
                 precipitationProbability = firstHour?.precipitationProbability ?: 0.0,
                 windSpeed = w.windSpeed,
                 air = s.airNow(settings.stationId),
-                pollen = s.pollenNow,
+                pollen = effectivePollen(s.pollenNow, measured, remaining),
                 officialBelAqi = s.officialBelAqi(settings.stationId),
+                pollenRemaining = if (measured != null) remaining else 1.0,
+                thunderstorm = PollenWashout.isThunderstorm(w.weatherCode),
             ),
             indoor, settings,
         )
@@ -442,8 +548,10 @@ object Advisor {
      */
     fun forecast(s: Snapshot, indoor: Indoor, settings: Settings): List<HourAdvice> {
         val current = now(s, indoor, settings)
+        val measured = measuredPollen(s.pollenMeasurements, s.fetchedAtMs)
+        val remaining = washoutHours(s, s.hourly.map { PollenWashout.Hour(it.precipitation, it.windSpeed, it.humidity, it.weatherCode) })
         return s.hourly.mapIndexed { i, h ->
-            HourAdvice(h, if (i == 0 && h.timeMs <= s.fetchedAtMs) current else forHour(h, indoor, settings))
+            HourAdvice(h, if (i == 0 && h.timeMs <= s.fetchedAtMs) current else forHour(h, indoor, settings, measured, remaining[i]))
         }
     }
 

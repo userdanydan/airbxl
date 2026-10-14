@@ -55,6 +55,7 @@ class AccountSyncIntegrationTest {
     private fun TestScope.app(platform: FakePlatform = FakePlatform()) = AppController(
         platform, backgroundScope, fixtureRepository(),
         AccountApi(platform.store, HttpClient(server.engine), "https://api.test"),
+        fixturePollenApi(),
     )
 
     @Test

@@ -43,6 +43,13 @@ const val LOCATION_LON = 4.300397
 /** Rayon dans lequel on prend en compte les stations IRCELINE. */
 const val STATION_RADIUS_KM = 8.0
 
+/**
+ * Heures écoulées gardées pour le lessivage du pollen par la pluie. 6 h : après une averse forte, l'air
+ * a retrouvé ~90 % de son pollen au bout de ~6 h dans le modèle de [com.dan.airbxl.logic.PollenWashout] ;
+ * au-delà, une pluie plus ancienne ne change plus rien.
+ */
+const val RECENT_HOURS = 6
+
 /** Polluants mesurés par IRCELINE (identifiants "phenomenon" de l'API SOS). */
 enum class Pollutant(val ircelineId: String, val label: String) {
     PM25("6001", "PM2.5"),
@@ -224,6 +231,24 @@ data class HourForecast(
 )
 
 /**
+ * Météo d'une heure déjà écoulée. Sert au lessivage du pollen par la pluie ([com.dan.airbxl.logic.PollenWashout]) :
+ * une averse d'il y a 2 h laisse encore un air « lavé », il faut donc connaître la pluie, le vent et
+ * l'humidité des heures précédentes, pas seulement ceux de l'heure en cours.
+ */
+@Serializable
+data class PastHour(
+    val timeMs: Long,
+    /** mm tombés pendant l'heure (Open-Meteo `precipitation`, = intensité moyenne en mm/h). */
+    val precipitation: Double,
+    /** km/h à 10 m. */
+    val windSpeed: Double,
+    /** % d'humidité relative à 2 m. */
+    val humidity: Double,
+    /** Code météo OMM (95 à 99 = orage). */
+    val weatherCode: Int,
+)
+
+/**
  * Carte interpolée RIO-IFDM d'IRCELINE (celle de l'app BelAir) lue à la position exacte :
  * mesures des stations + occupation du sol + trafic, résolution ~100 m, mise à jour horaire.
  */
@@ -246,6 +271,14 @@ data class Snapshot(
     val modelAirNow: AirValues,
     val pollenNow: Pollen?,
     val hourly: List<HourForecast>,
+    /** Les [RECENT_HOURS] heures écoulées avant la première heure de [hourly], de la plus ancienne à la plus récente. */
+    val recentHours: List<PastHour> = emptyList(),
+    /**
+     * Comptages quotidiens de Sciensano (station de Bruxelles), récoltés par NOTRE serveur (`GET /pollen`) :
+     * null tant qu'ils ne sont pas arrivés (l'API Render peut mettre une minute à se réveiller) ou si elle
+     * est injoignable. Le conseil fonctionne sans, avec la seule prévision Copernicus.
+     */
+    val pollenMeasurements: PollenMeasurements? = null,
 ) {
     /** Stations proches disponibles, de la plus proche à la plus lointaine. */
     val stations: List<StationReading>
@@ -406,12 +439,16 @@ class AirRepository(
         return hypot((lon - LOCATION_LON) * kmPerDegLon, (lat - LOCATION_LAT) * 110.57)
     }
 
-    /** Météo actuelle et prévision horaire sur 3 jours (instants en secondes Unix, UTC). */
+    /**
+     * Météo actuelle et prévision horaire (instants en secondes Unix, UTC) : les [RECENT_HOURS] heures écoulées
+     * (pluie récente, nécessaire même juste après minuit) puis 72 h. `forecast_hours` et non `forecast_days` :
+     * combiné à `past_hours`, `forecast_days` est ignoré par Open-Meteo, qui renvoie alors 16 jours.
+     */
     private suspend fun fetchWeather(): OmWeather {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$LOCATION_LAT&longitude=$LOCATION_LON" +
             "&current=temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m" +
             "&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m" +
-            "&timezone=Europe%2FBrussels&forecast_days=3&timeformat=unixtime"
+            "&timezone=Europe%2FBrussels&forecast_hours=72&past_hours=$RECENT_HOURS&timeformat=unixtime"
         return json.decodeFromString(fetchPrimary("Open-Meteo", url))
     }
 
@@ -471,6 +508,19 @@ class AirRepository(
         val airIndex = a.hourly.time.withIndex().associate { (i, t) -> t to i }
         val nowSec = nowMs / 1000
 
+        // Heures écoulées (pluie, vent, humidité) : l'air peut encore être « lavé » par une averse récente.
+        val recent = w.hourly.time.indices
+            .filter { i -> w.hourly.time[i] + 3600 < nowSec && w.hourly.time[i] + 3600 * (RECENT_HOURS + 1) >= nowSec }
+            .map { i ->
+                PastHour(
+                    timeMs = w.hourly.time[i] * 1000,
+                    precipitation = w.hourly.precipitation[i] ?: 0.0,
+                    windSpeed = w.hourly.wind_speed_10m[i] ?: 0.0,
+                    humidity = w.hourly.relative_humidity_2m[i] ?: w.current.relative_humidity_2m,
+                    weatherCode = w.hourly.weather_code[i] ?: 0,
+                )
+            }.takeLast(RECENT_HOURS)
+
         val hours = w.hourly.time.indices.mapNotNull { i ->
             val t = w.hourly.time[i]
             if (t + 3600 < nowSec) return@mapNotNull null
@@ -514,6 +564,7 @@ class AirRepository(
             modelAirNow = modelNow,
             pollenNow = hours.firstOrNull()?.pollen,
             hourly = hours,
+            recentHours = recent,
         )
     }
 

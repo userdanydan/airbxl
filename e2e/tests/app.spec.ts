@@ -27,16 +27,28 @@ async function openApp(page: Page, { failHost }: { failHost?: string } = {}) {
       headers: { 'access-control-allow-origin': '*' },
     });
   });
+  // Notre API (comptages Sciensano) : jamais la vraie prod depuis un test. 503 = « pas encore de récolte » :
+  // l'appli doit fonctionner sans. (Une route enregistrée plus tard par un test, comme celle du compte, ne
+  // s'applique pas ici : Playwright essaie d'abord la dernière route déclarée.)
+  await page.route('https://airbxl-api.onrender.com/pollen', (route) =>
+    route.fulfill({ status: 503, body: '', headers: { 'access-control-allow-origin': '*' } }));
   await page.goto('/');
   await expect(page.locator('#loading')).toHaveCount(0);
   await expect(page.locator('#composeApp canvas')).toBeVisible();
   // L'introduction couvre les onglets tant qu'elle n'est pas passée. Les autres tests
   // vérifient le conseil, pas les questions : on fait comme quelqu'un qui passe.
-  // Un clic est parfois absorbé par le canvas juste après le dessin : on réessaie.
+  // Bloc idempotent réessayé jusqu'à ce que les onglets soient là, car trois courses existent juste après
+  // le premier dessin : introduction pas encore composée (ni « Passer » ni onglets), clic absorbé par le
+  // canvas (« Passer » toujours là), et « Passer » qui disparaît entre sa détection et le clic (clic
+  // précédent réussi). Une boucle « cliquer N fois » échouait ~1 fois sur 6 (revue du 2026-10-14).
   const skip = page.getByRole('button', { name: /^(Passer|Overslaan|Skip)$/ });
   const tabs = page.getByRole('button', { name: /^(Maintenant|Nu|Now)$/ });
-  for (let i = 0; i < 4 && await tabs.count() === 0; i++) await tap(skip);
-  await expect(tabs).toBeVisible();
+  await expect(async () => {
+    if (await tabs.count() > 0) return;
+    const box = await skip.boundingBox({ timeout: 1_000 }).catch(() => null);
+    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay: 80 });
+    await expect(tabs).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
   return { calledHosts, errors };
 }
 

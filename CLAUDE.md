@@ -6,10 +6,10 @@ Conseille quand ouvrir/fermer les fenêtres à Anderlecht. Fonctionnement et alg
 ## Carte du code
 | Module | Rôle | Cibles |
 |---|---|---|
-| `core/` | **Règles métier** (`logic/` : Advisor, Planner, AlertEngine, Settings) + accès API (`data/Api.kt` : IRCELINE, Open-Meteo → `Snapshot` ; `data/AccountApi.kt` : client de NOTRE API, session et synchro des réglages) + `Time.kt`. Aucune UI. | JVM, Android, Wasm |
+| `core/` | **Règles métier** (`logic/` : Advisor, Planner, AlertEngine, Settings, PollenWashout) + accès API (`data/Api.kt` : IRCELINE, Open-Meteo → `Snapshot` ; `data/Sciensano.kt` : comptages de pollens et client de `GET /pollen` ; `data/AccountApi.kt` : client de NOTRE API, session et synchro des réglages) + `Time.kt`. Aucune UI. | JVM, Android, Wasm |
 | `shared/` | Appli Compose : `AppController.kt` (orchestration, alertes, persistance locale), `ui/` (écrans, pas de logique métier), `wasmJsMain/` (plateforme web) | Android, Wasm |
 | `androidApp/` | Plateforme Android (capteurs, WorkManager, notifications) | Android |
-| `server/` | API Spring Boot 4 (Kotlin) : `/auth/*` (comptes maison : inscription, connexion, refresh, mot de passe oublié), `/api/me/*` (réglages, abonnements push, fenêtres, suppression de compte), `/jobs/tick` (cron, en-tête `X-Cron-Secret`), Postgres + Flyway (`src/main/resources/db/migration`) | JVM 21 |
+| `server/` | API Spring Boot 4 (Kotlin) : `/auth/*` (comptes maison : inscription, connexion, refresh, mot de passe oublié), `/api/me/*` (réglages, abonnements push, fenêtres, suppression de compte), `/jobs/tick` (cron, en-tête `X-Cron-Secret`), `/pollen` (public : comptages Sciensano récoltés par `PollenService`/`SciensanoParser`), Postgres + Flyway (`src/main/resources/db/migration`) | JVM 21 |
 
 - Une règle métier se code **une seule fois dans `core/`** : l'appli et le serveur (`TickService`) l'appellent. Ne jamais la dupliquer côté serveur.
 - Le serveur stocke `Settings`/`AlertState` en JSON (kotlinx, mêmes types que l'appli). Changement de schéma → nouvelle migration `V<n>__*.sql`, jamais modifier une migration existante.
@@ -43,12 +43,12 @@ Conseille quand ouvrir/fermer les fenêtres à Anderlecht. Fonctionnement et alg
 - Intégration : seulement pour un nouvel appel réseau, un nouvel endpoint, une nouvelle requête SQL ou un nouveau chemin dans `AppController`/`TickService`. Pas de vrai réseau dans les tests.
 - Serveur : temps contrôlé par `MutableClock` (avancer l'horloge, jamais attendre) ; notifications/e-mails vérifiés via `RecordingNotifier`/`RecordingMailer`. Tests d'auth (`AuthApiTest`) : vrais jetons et vrai vérificateur. Autres tests : compte créé par `jdbc.createUser(uid)` et auth simulée avec `jwt().jwt { it.subject(uid) }`.
 - E2E : navigateur en `fr-BE` par défaut (`playwright.config.ts`) ; le test « langues » change la locale.
-- E2E formulaires Compose Web : champs = `getByRole('textbox').nth(i)` (sans nom), saisie `page.keyboard.type` ; la touche Entrée ne valide pas ; cliquer d'abord à côté puis sur le bouton (`submitLogin`). API simulée : répondre aussi au préflight CORS `OPTIONS`.
+- E2E formulaires Compose Web : champs = `getByRole('textbox').nth(i)` (sans nom), saisie `page.keyboard.type` ; la touche Entrée ne valide pas ; cliquer d'abord à côté puis sur le bouton (`submitLogin`). API simulée : répondre aussi au préflight CORS `OPTIONS`. `openApp` simule `GET /pollen` (503) : un test ne doit jamais appeler la vraie API.
 - E2E : seulement pour un nouveau parcours utilisateur majeur. L'UI est un `<canvas>` mais Compose expose un arbre d'accessibilité : asserter avec `getByText`/`getByRole`, cliquer avec le helper `tap()` (le canvas intercepte les clics DOM). Pas de coordonnées en dur, pas de `waitForTimeout`. Signal « données chargées » : `localStorage` `airbxl.alert_state` (écrit avant l'affichage — ne suffit pas à garantir que l'UI est prête).
 - Ne pas tester : getters/data classes triviales, Composables purement visuels, code plateforme (`WebPlatform`, `Workers.kt`).
 
 ### Fixtures
-`testdata/api/` = vraies réponses API enregistrées le 2026-10-05 (`FIXTURE_NOW_MS`), partagées par **toutes** les intégrations (core, shared, server) et l'e2e. Pour les rafraîchir (changement d'API) : ré-enregistrer avec `curl` les URL de `core/.../data/Api.kt`, garder les stations < 8 km + 2 lointaines, puis mettre à jour `FIXTURE_NOW_MS` (`current.time` × 1000) dans chaque `Fixtures.kt`/`TestSupport.kt` et les attentes des tests.
+`testdata/api/` = vraies réponses API enregistrées le 2026-10-05 (`FIXTURE_NOW_MS`) ; `sciensano_station_bruxelles.html` = page Sciensano enregistrée le 2026-10-14 (vérifiée contre la newsletter n° 25), partagées par **toutes** les intégrations (core, shared, server) et l'e2e. Pour les rafraîchir (changement d'API) : ré-enregistrer avec `curl` les URL de `core/.../data/Api.kt`, garder les stations < 8 km + 2 lointaines, puis mettre à jour `FIXTURE_NOW_MS` (`current.time` × 1000) dans chaque `Fixtures.kt`/`TestSupport.kt` et les attentes des tests.
 
 ### E2E en local
 ```bash

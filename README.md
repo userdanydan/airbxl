@@ -19,6 +19,10 @@ Toute la documentation est dans le dossier [`docs/`](docs/) :
   à moins de 8 km (PM2.5, PM10, NO2, O3), pondérées par la distance.
 - **Open-Meteo** : température, humidité, point de rosée, vent, pluie, et prévisions horaires.
 - **Open-Meteo Air Quality (CAMS/Copernicus)** : prévision de pollution et de pollen, recalée sur la mesure IRCELINE.
+- **Sciensano (réseau AirAllergy)** : comptages quotidiens de pollens et de spores de moisissures à la station de Bruxelles
+  (10 espèces, en saison). Pas d'API chez Sciensano : notre serveur lit les graphiques de la page publique
+  [airallergy.sciensano.be/fr/station/bruxelles](https://airallergy.sciensano.be/fr/station/bruxelles) au plus toutes les 6 h
+  et les sert sur `GET /pollen`. Source citée dans l'appli, avec un lien.
 - **Capteurs du téléphone** (si présents) : température et humidité intérieures, baromètre.
 
 ## Algorithme (`core/.../logic/`)
@@ -28,6 +32,11 @@ Chaque heure est classée en 3 zones (`Advisor.kt`) :
   (si allergie).
 - **Jaune – acceptable** : jusqu'aux bornes BelAQI 4–5 (PM2.5 20, PM10 40, NO2 40, O3 120 ; au-dessus de l'OMS 24 h pour PM2.5 et NO2), BelAQI ≤ 5, pluie < 50 %, vent ≤ 50 km/h.
 - **Rouge – à éviter** : au-delà.
+
+Pollen (allergiques) : pour chaque espèce cochée, le plus fort entre la prévision Copernicus et le comptage Sciensano
+récent (≤ 4 jours). La pluie rabat le pollen mesuré selon un modèle physique (`PollenWashout.kt` : captage par les gouttes,
+renouvellement par le vent, séchage ; ~20 % restant sous 5 mm/h, retour en quelques heures). Orage : aucune réduction et
+alerte « asthme d'orage ».
 
 Planificateur (`Planner.kt`) : 2 aérations par jour à ~12 h d'intervalle (Bruxelles Environnement), aux meilleures heures
 (plage réglable). Si la 2e tomberait en rouge → une seule aération. Plancher : au moins une par 24 h, même en rouge (5 min au
@@ -56,6 +65,15 @@ moment le moins pollué). Durée : 15 min (doux), 8–10 min (froid), raccourcie
 - Android : vérification sur le téléphone toutes les ~15 min (WorkManager) + rappel de fermeture.
 - Web : notifications du navigateur tant que l'onglet est ouvert. Les notifications envoyées par le serveur (onglet fermé)
   ne sont pas encore en place.
+
+## Contrôle de conformité
+La conformité RGPD et la sécurité (OWASP) de ce projet sont contrôlées par des agents d'IA indépendants (sous-agents
+`rgpd` et `securite`), pas par un juriste ni un auditeur humain : c'est une analyse technique, pas une garantie.
+- Dernier contrôle réel : **14 octobre 2026**, modèle **Claude Sonnet 5.5** (`claude-sonnet-5-5`), périmètre : comptages
+  Sciensano (`GET /pollen`) et profil d'aération, pas un audit complet.
+- Constats ouverts : RGPD — 1 moyen (pas encore de notice de confidentialité dans l'appli), 2 mineurs ;
+  sécurité — 0 critique, 0 élevé, 0 moyen, 1 mineur accepté.
+- Détail : [docs/rgpd.md](docs/rgpd.md) · [docs/securite.md](docs/securite.md).
 
 ## Hébergement (gratuit)
 Cloudflare Pages (site), Render (API), Neon (base Postgres, sauvegarde quotidienne chiffrée et vérifiée par GitHub Actions),

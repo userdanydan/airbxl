@@ -7,6 +7,8 @@ import com.dan.airbxl.data.AccountApi
 import com.dan.airbxl.data.AirRepository
 import com.dan.airbxl.data.ApiException
 import com.dan.airbxl.data.NotLoggedInException
+import com.dan.airbxl.data.PollenApi
+import com.dan.airbxl.data.PollenMeasurements
 import com.dan.airbxl.data.Snapshot
 import com.dan.airbxl.i18n.K
 import com.dan.airbxl.i18n.Lang
@@ -28,6 +30,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
 
 /*
  * Le chef d'orchestre de l'appli (Android et web), en deux classes :
@@ -49,23 +53,57 @@ import kotlinx.coroutines.launch
 class AirChecker(
     private val platform: PlatformServices,
     private val repository: AirRepository = AirRepository(),
+    private val pollenApi: PollenApi = PollenApi(),
 ) {
     val settingsRepository = SettingsRepository(platform.store)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * Comptages Sciensano gardés sur l'appareil (dernière réponse de `GET /pollen`) : le conseil en tient
+     * compte dès l'ouverture, sans attendre notre API (Render peut mettre une minute à se réveiller).
+     */
+    fun cachedPollen(): PollenMeasurements? = platform.store.get(KEY_POLLEN)
+        ?.let { runCatching { json.decodeFromString<PollenMeasurements>(it) }.getOrNull() }
+
+    /**
+     * Nouvelle demande à `GET /pollen` si la copie de l'appareil a plus de [POLLEN_REFRESH_MS] ; sinon la
+     * copie. Pourquoi ne pas redemander à chaque actualisation (toutes les 10 min) : chaque appel réveille
+     * l'API Render, dont les heures gratuites sont comptées, pour des chiffres qui changent une fois par jour.
+     */
+    suspend fun freshPollen(): PollenMeasurements? {
+        val cached = cachedPollen()
+        if (cached != null && nowMs() - cached.fetchedAtMs < POLLEN_REFRESH_MS) return cached
+        val fresh = pollenApi.latest() ?: return cached
+        platform.store.put(KEY_POLLEN, json.encodeToString(PollenMeasurements.serializer(), fresh))
+        return fresh
+    }
+
+    private companion object {
+        const val KEY_POLLEN = "pollen_measurements"
+        /** Le serveur relit Sciensano toutes les 6 h ; redemander toutes les 3 h suffit à ne jamais être en retard de plus d'une publication. */
+        const val POLLEN_REFRESH_MS = 3 * 3_600_000L
+        /** Tâche de fond : on n'attend pas le réveil de l'API plus d'une minute et demie. */
+        const val POLLEN_TIMEOUT_MS = 90_000L
+    }
 
     /**
      * Vérification appli fermée (tâche de fond Android) : pas d'écran ni de capteur actif, donc
      * l'intérieur est la dernière mesure de capteur si elle est récente, sinon la saisie manuelle.
      */
     suspend fun runBackgroundCheck(): List<AlertMessage> {
-        val snapshot = repository.load(nowMs())
+        val pollen = withTimeoutOrNull(POLLEN_TIMEOUT_MS) { freshPollen() } ?: cachedPollen()
+        val snapshot = repository.load(nowMs()).copy(pollenMeasurements = pollen)
         val indoor = lastIndoor() ?: settingsRepository.loadSettings().let {
             Indoor(it.manualIndoorTemperature, it.manualIndoorHumidity)
         }
         return processAlerts(snapshot, indoor)
     }
 
-    /** Télécharge un nouvel instantané (toutes les sources, en parallèle). */
-    suspend fun load(): Snapshot = repository.load(nowMs())
+    /**
+     * Télécharge un nouvel instantané (toutes les sources, en parallèle), avec les comptages Sciensano
+     * gardés sur l'appareil ; les plus récents arrivent ensuite par [freshPollen].
+     */
+    suspend fun load(): Snapshot = repository.load(nowMs()).copy(pollenMeasurements = cachedPollen())
 
     /** Plan des 24 h pour ces conditions, en tenant compte de la dernière aération déclarée. */
     fun plan(snapshot: Snapshot, indoor: Indoor, settings: Settings, state: AlertState): Plan =
@@ -130,8 +168,9 @@ class AppController(
     repository: AirRepository = AirRepository(),
     /** null = client de production ; les tests passent un client branché sur un faux serveur. */
     accountApi: AccountApi? = null,
+    pollenApi: PollenApi = PollenApi(),
 ) {
-    private val checker = AirChecker(platform, repository)
+    private val checker = AirChecker(platform, repository, pollenApi)
     private val settingsRepo = checker.settingsRepository
 
     var settings by mutableStateOf(initialSettings())
@@ -241,6 +280,7 @@ class AppController(
         try {
             val s = checker.load()
             snapshot = s
+            refreshPollenInBackground()
             if (settings.useDeviceSensors) sensorIndoor?.let(checker::saveLastIndoor)
             val msgs = checker.processAlerts(s, indoor)
             if (msgs.isNotEmpty()) lastMessages = msgs
@@ -254,6 +294,18 @@ class AppController(
             else tr(K.APP_LOAD_ERROR)
         } finally {
             loading = false
+        }
+    }
+
+    /**
+     * Comptages Sciensano à jour, demandés à part : l'écran et le conseil s'affichent tout de suite avec la
+     * copie de l'appareil, puis se mettent à jour quand notre API répond (jusqu'à ~1 min si elle dormait).
+     */
+    private fun refreshPollenInBackground() {
+        scope.launch {
+            val fresh = checker.freshPollen() ?: return@launch
+            val current = snapshot ?: return@launch
+            if (current.pollenMeasurements?.fetchedAtMs != fresh.fetchedAtMs) snapshot = current.copy(pollenMeasurements = fresh)
         }
     }
 

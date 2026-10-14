@@ -108,6 +108,10 @@ class TranslationsTest {
             "advice.pollutant.not_ideal", "advice.pollen", "belaqi.1", "zone.yellow", "alert.test.title",
             "metric.temperature_short", "metric.wind", "forecast.zone_count", "pollen.level.1",
             "advice.pollutant.too_high", "account.title", "settings.indoor.title",
+            // Noms latins des moisissures : les mêmes dans toutes les langues.
+            "sciensano.CLADOSPORIUM", "sciensano.ALTERNARIA", "sciensano.BASIDIOSPORES",
+            // Unités : « grains/m³ » et « spores/m³ » s'écrivent pareil en anglais.
+            "pollen.unit.pollen", "pollen.unit.spore",
         )
         val fr = allMessages(Lang.FR)
         for (lang in listOf(Lang.NL, Lang.EN)) {

@@ -30,6 +30,8 @@ Elle en tire, pour chaque heure, une **zone** : **bleu** (idéal), **jaune** (ac
                               \                        /
                                v                      v
   core/data/Api.kt  ──  AirRepository.load()  →  Snapshot  (toutes les données d'un instant)
+                                                     ↑ + comptages de pollens Sciensano (GET /pollen de notre API,
+                                                       récoltés par server/PollenService sur airallergy.sciensano.be)
                                                      │
   core/logic/        Advisor   → Advice par heure (zone, score, raisons)
                      Planner   → Plan (quand aérer, combien de temps)
@@ -59,11 +61,15 @@ Lire dans cet ordre. Entre parenthèses : ce qu'on y apprend.
    BelAQI, humidité 40–60 %). Lire `evaluate()` de haut en bas : chaque bloc numéroté est un critère.
 3. `Planner.kt` — comment on choisit 1 ou 2 aérations dans les 24 h (coût d'un créneau, pénalité d'attente).
 4. `AlertEngine.kt` — quand envoyer « aérez maintenant » ou « fermez ».
+4 bis. `PollenWashout.kt` — le lessivage du pollen par la pluie : modèle physique (captage par les gouttes, renouvellement
+   par le vent, séchage), comparé aux études publiées, et l'exception de l'orage (asthme d'orage).
 
 ### Étape 2 — D'où viennent les données (`core/.../data/Api.kt`)
 5. `AirRepository.load()` — les 4 sources interrogées en parallèle, le filtrage des stations (< 8 km, mesure < 3 h),
    la moyenne pondérée par la distance, et le **recalage** de la prévision CAMS sur la mesure réelle.
-6. `Snapshot` — l'instantané qui sert à tout le reste.
+6. `Snapshot` — l'instantané qui sert à tout le reste (avec les 6 heures écoulées, pour la pluie récente).
+6 bis. `Sciensano.kt` — les comptages quotidiens de pollens et de moisissures de Sciensano (station de Bruxelles) :
+   ce qu'ils mesurent, leurs limites (une moyenne d'hier, publiée seulement en saison), et le client de `GET /pollen`.
 
 ### Étape 3 — Temps, langues, nombres (`core/.../Time.kt`, `core/.../i18n/`)
 7. `Time.kt` — l'heure de Bruxelles et le changement d'heure.
@@ -74,7 +80,7 @@ Lire dans cet ordre. Entre parenthèses : ce qu'on y apprend.
 9. `shared/.../Platform.kt` — ce que chaque plateforme doit fournir (stockage, capteurs, notifications).
 10. `shared/.../AppController.kt` — **le chef d'orchestre** : charge les données, calcule le conseil, déclenche les
     alertes, gère le compte. Les écrans ne font qu'afficher son état.
-11. `shared/.../ui/App.kt` puis les écrans `NowScreen.kt`, `ForecastScreen.kt`, `SettingsScreen.kt`, `HealthProfile.kt` (introduction et rubrique Santé), `AccountSection.kt`.
+11. `shared/.../ui/App.kt` puis les écrans `NowScreen.kt`, `PollenCard.kt` (comptages Sciensano), `ForecastScreen.kt`, `SettingsScreen.kt`, `HealthProfile.kt` (introduction et rubrique Santé), `AccountSection.kt`.
 12. `shared/src/wasmJsMain/.../main.kt` (site web) et `androidApp/.../AndroidPlatform.kt`, `Workers.kt` (Android).
 
 ### Étape 5 — Le compte et la synchronisation
@@ -89,6 +95,9 @@ Lire dans cet ordre. Entre parenthèses : ce qu'on y apprend.
 17. `TickService.kt`, `JobsController.kt`, `CronWaker.kt`, `Notifier.kt` — les alertes calculées par le serveur
     (leur envoi en Web Push n'existe pas encore : `LoggingNotifier` les journalise) et le réveil à la demande ; `cron/worker.js` est le déclencheur côté Cloudflare.
 18. `ApiErrors.kt`, `Mailer.kt`, `JsonConfig.kt` — erreurs traduites, e-mails, format JSON.
+19. `SciensanoParser.kt`, `PollenService.kt`, `PollenController.kt` — la récolte des comptages de Sciensano : lecture des
+    graphiques de leur page publique (pas d'API chez eux), récolte au plus toutes les 6 h, gardée en base, servie sur
+    `GET /pollen` (public).
 
 ### Étape 7 — Comment on vérifie et on livre
 19. Les tests sont rangés par niveau (voir `CLAUDE.md`, « Tests — pyramide ») : ils se lisent comme la liste des
@@ -128,6 +137,9 @@ Lire dans cet ordre. Entre parenthèses : ce qu'on y apprend.
 | comprendre pourquoi une heure est rouge | `Advisor.evaluate()`, raisons dans `Advice.issues` |
 | ajouter un réglage | `Settings.kt` + `SettingsScreen.kt` + textes i18n |
 | changer le profil d'aération (allergies, humidité) | `Settings.kt` (réponses) + `Advisor.kt` (`humidityEffect`, pollen) + `ui/HealthProfile.kt` |
+| changer l'effet de la pluie sur le pollen | `core/.../logic/PollenWashout.kt` (constantes justifiées) + `PollenMeasuredTest` |
+| comprendre d'où vient un comptage de pollen | `server/.../SciensanoParser.kt` (+ `SciensanoParserTest`, vérifié contre la newsletter) |
+| Sciensano a changé sa page | `SciensanoParser.kt` ; ré-enregistrer `testdata/api/sciensano_station_bruxelles.html` |
 | ajouter un endpoint | `server/.../MeController.kt` (+ test MockMvc) |
 | changer le schéma de la base | nouvelle migration `server/src/main/resources/db/migration/V<n>__*.sql` |
 | voir comment c'est déployé | `CLAUDE.md`, section « Déploiement » |

@@ -1,6 +1,8 @@
 package com.dan.airbxl.integration
 
 import com.dan.airbxl.data.AirRepository
+import com.dan.airbxl.data.PollenApi
+import com.dan.airbxl.data.PollenMeasurements
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -8,6 +10,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.serialization.json.Json
 
 /** Heure (current.time) de l'enregistrement des fixtures : les tests sont déterministes. */
 const val FIXTURE_NOW_MS = 1_791_194_400_000L
@@ -43,3 +46,23 @@ fun fixtureRepository(
         respond(fixture(it), HttpStatusCode.OK, headersOf("Content-Type", "application/json"))
     } ?: respond("not found", HttpStatusCode.NotFound)
 }))
+
+/**
+ * Faux `GET /pollen` de notre API : [measurements] servis tels quels, ou 503 (pas encore de récolte) si null.
+ * [calls] compte les appels, pour vérifier que l'appli ne réveille pas l'API à chaque actualisation.
+ * Tous les tests de l'appli passent par lui : jamais de vrai réseau.
+ */
+class FakePollenServer(var measurements: PollenMeasurements? = null) {
+    var calls = 0
+    val api = PollenApi(
+        HttpClient(MockEngine {
+            calls++
+            measurements?.let { respond(Json.encodeToString(PollenMeasurements.serializer(), it), HttpStatusCode.OK, headersOf("Content-Type", "application/json")) }
+                ?: respond("", HttpStatusCode.ServiceUnavailable)
+        }),
+        baseUrl = "https://api.test",
+    )
+}
+
+/** Client `/pollen` hors ligne pour les tests qui ne s'intéressent pas au pollen. */
+fun fixturePollenApi(): PollenApi = FakePollenServer().api
