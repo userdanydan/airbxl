@@ -42,6 +42,8 @@ data class OutdoorConditions(
     val pollenRemaining: Double = 1.0,
     /** Orage à cette heure (codes OMM 95–99) : risque d'asthme d'orage pour les allergiques. */
     val thunderstorm: Boolean = false,
+    /** Âge (jours) du comptage Sciensano récent des espèces cochées ; null si aucun (le pollen vient alors de la prévision). */
+    val measuredAgeDays: Int? = null,
 )
 
 /** Le conseil pour un moment : zone, score, raisons, et grandeurs calculées affichées à l'écran. */
@@ -60,6 +62,37 @@ data class Advice(
     val absoluteHumidityIn: Double,
     /** Durée d'aération conseillée si on aère à ce moment-là (minutes). */
     val suggestedMinutes: Int,
+    /** Ce que le pollen a pesé dans ce conseil (null : aucune allergie cochée, le pollen n'est pas compté). */
+    val pollen: PollenStatus? = null,
+)
+
+/** D'où vient le chiffre de pollen retenu pour un conseil. */
+enum class PollenSource {
+    /** Comptage Sciensano récent (≤ [Advisor.MAX_MEASUREMENT_AGE_DAYS] jours). */
+    MEASURED,
+    /** Prévision Copernicus seule (pas de comptage récent pour les espèces cochées). */
+    FORECAST,
+    /** Ni comptage récent ni prévision : hors saison ou sources indisponibles. */
+    NONE,
+}
+
+/**
+ * Le pollen dans un conseil, pour l'AFFICHER même quand il ne change rien : l'utilisateur allergique doit voir
+ * qu'il est pris en compte, à quel niveau, et sur quelle base (mesure de quel jour, prévision ou rien).
+ */
+data class PollenStatus(
+    /** 0 à 3 (clés pollen.level.*), sur les seules espèces cochées. */
+    val level: Int,
+    /** Index i18n de l'espèce dominante (`pollen.species.*`), null si tout est à 0. */
+    val dominantSpecies: Int?,
+    val source: PollenSource,
+    /** Âge (jours) du comptage Sciensano le plus récent des espèces cochées, si [source] = MEASURED. */
+    val measuredAgeDays: Int? = null,
+    /**
+     * Part du pollen mesuré qui reste après la pluie récente, vent et séchage compris ([PollenWashout]) :
+     * 1 = pas d'effet. Seulement avec une mesure (la prévision Copernicus compte déjà la pluie).
+     */
+    val remaining: Double = 1.0,
 )
 
 /** Une heure de prévision avec son conseil (une barre du graphique, un créneau candidat du Planner). */
@@ -290,7 +323,35 @@ object Advisor {
             absoluteHumidityOut = ahOut,
             absoluteHumidityIn = ahIn,
             suggestedMinutes = suggestedDuration(zone, tIn, tOut, target),
+            pollen = pollenStatus(out, settings.effectivePollenTaxa()),
         )
+    }
+
+    /** Résumé du pollen pour l'affichage (voir [PollenStatus]) ; null sans espèce cochée. */
+    private fun pollenStatus(out: OutdoorConditions, taxa: Set<PollenTaxon>): PollenStatus? {
+        if (taxa.isEmpty()) return null
+        val p = out.pollen ?: return PollenStatus(0, null, PollenSource.NONE)
+        val source = if (out.measuredAgeDays != null) PollenSource.MEASURED else PollenSource.FORECAST
+        return PollenStatus(
+            level = pollenLevel(p, taxa),
+            dominantSpecies = if (pollenPeak(p, taxa) > 0) dominantPollen(p, taxa) else null,
+            source = source,
+            measuredAgeDays = out.measuredAgeDays,
+            remaining = if (source == PollenSource.MEASURED) out.pollenRemaining else 1.0,
+        )
+    }
+
+    /**
+     * Âge (jours) du comptage Sciensano le plus récent parmi les espèces cochées, s'il compte
+     * (≤ [MAX_MEASUREMENT_AGE_DAYS]) ; null sinon.
+     */
+    fun measuredAgeDays(m: PollenMeasurements?, taxa: Set<PollenTaxon>, atMs: Long): Int? {
+        if (m == null) return null
+        val today = localDay(atMs)
+        return m.series.filter { it.taxon.taxon in taxa }
+            .map { (today - it.lastDay).toInt() }
+            .filter { it <= MAX_MEASUREMENT_AGE_DAYS }
+            .minOrNull()?.coerceAtLeast(0)
     }
 
     /**
@@ -443,6 +504,7 @@ object Advisor {
         settings: Settings,
         measured: Pollen? = null,
         remaining: Double = 1.0,
+        measuredAgeDays: Int? = null,
     ): Advice = evaluate(
         OutdoorConditions(
             temperature = h.temperature,
@@ -454,6 +516,7 @@ object Advisor {
             pollen = effectivePollen(h.pollen, measured, remaining),
             pollenRemaining = if (measured != null) remaining else 1.0,
             thunderstorm = PollenWashout.isThunderstorm(h.weatherCode),
+            measuredAgeDays = measuredAgeDays,
         ),
         indoor, settings,
     )
@@ -537,6 +600,7 @@ object Advisor {
                 officialBelAqi = s.officialBelAqi(settings.stationId),
                 pollenRemaining = if (measured != null) remaining else 1.0,
                 thunderstorm = PollenWashout.isThunderstorm(w.weatherCode),
+                measuredAgeDays = measuredAgeDays(s.pollenMeasurements, settings.effectivePollenTaxa(), s.fetchedAtMs),
             ),
             indoor, settings,
         )
@@ -550,8 +614,9 @@ object Advisor {
         val current = now(s, indoor, settings)
         val measured = measuredPollen(s.pollenMeasurements, s.fetchedAtMs)
         val remaining = washoutHours(s, s.hourly.map { PollenWashout.Hour(it.precipitation, it.windSpeed, it.humidity, it.weatherCode) })
+        val age = measuredAgeDays(s.pollenMeasurements, settings.effectivePollenTaxa(), s.fetchedAtMs)
         return s.hourly.mapIndexed { i, h ->
-            HourAdvice(h, if (i == 0 && h.timeMs <= s.fetchedAtMs) current else forHour(h, indoor, settings, measured, remaining[i]))
+            HourAdvice(h, if (i == 0 && h.timeMs <= s.fetchedAtMs) current else forHour(h, indoor, settings, measured, remaining[i], age))
         }
     }
 

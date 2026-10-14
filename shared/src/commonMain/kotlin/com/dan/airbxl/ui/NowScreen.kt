@@ -33,6 +33,8 @@ import com.dan.airbxl.i18n.K
 import com.dan.airbxl.i18n.Tr
 import com.dan.airbxl.logic.Advice
 import com.dan.airbxl.logic.Advisor
+import com.dan.airbxl.logic.PollenSource
+import com.dan.airbxl.logic.PollenStatus
 import com.dan.airbxl.logic.Zone
 import com.dan.airbxl.nowMs
 import kotlin.math.roundToInt
@@ -116,6 +118,37 @@ fun AdviceDetails(advice: Advice) {
                 Text(issue.text, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
             }
         }
+    }
+    PollenLine(advice.pollen)
+}
+
+/**
+ * Ligne « Pollen » de chaque conseil, affichée même quand le pollen ne change rien : l'allergique voit qu'il
+ * est pris en compte, à quel niveau (espèces cochées), d'où vient le chiffre (comptage Sciensano et son âge,
+ * prévision Copernicus ou rien) et ce que la pluie récente en a rabattu (modèle [com.dan.airbxl.logic.PollenWashout]).
+ * Sans espèce cochée, la ligne dit comment l'activer plutôt que de disparaître.
+ */
+@Composable
+fun PollenLine(status: PollenStatus?) {
+    val t = LocalTr.current
+    if (status == null) {
+        Text(t(K.POLLEN_STATUS_NOT_COUNTED), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    val level = t("pollen.level.${status.level}") + (status.dominantSpecies?.let { " (" + t("pollen.species.$it") + ")" } ?: "")
+    val source = when (status.source) {
+        PollenSource.MEASURED -> t(K.POLLEN_STATUS_MEASURED, pollenAge((status.measuredAgeDays ?: 0).toLong(), t))
+        PollenSource.FORECAST -> t(K.POLLEN_STATUS_FORECAST)
+        PollenSource.NONE -> t(K.POLLEN_STATUS_NONE)
+    }
+    val washout = if (status.remaining < 0.9) t(K.POLLEN_STATUS_WASHOUT, t.percent((1 - status.remaining) * 100)) else null
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).background(levelColor(status.level), CircleShape))
+        Text(
+            listOfNotNull(t(K.POLLEN_STATUS_TITLE, level), source, washout).joinToString(" · "),
+            Modifier.padding(start = 8.dp),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 

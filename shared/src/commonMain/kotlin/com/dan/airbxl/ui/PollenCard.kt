@@ -115,17 +115,20 @@ private fun PollenRow(series: TaxonSeries, inSeason: Boolean, inProfile: Boolean
 }
 
 /** « aujourd'hui », « hier », « il y a 5 jours ». */
-private fun age(day: Long, today: Long, t: Tr): String = when (val d = today - day) {
+private fun age(day: Long, today: Long, t: Tr): String = pollenAge(today - day, t)
+
+/** Ancienneté d'un comptage en jours → « aujourd'hui », « hier », « il y a 5 jours ». */
+internal fun pollenAge(days: Long, t: Tr): String = when (days) {
     0L -> t(K.POLLEN_AGE_TODAY)
     1L -> t(K.POLLEN_AGE_YESTERDAY)
-    else -> t(K.POLLEN_AGE_DAYS, t.int(d))
+    else -> t(K.POLLEN_AGE_DAYS, t.int(days))
 }
 
 /**
  * Couleur du niveau, toujours accompagnée de son libellé (« Élevé ») : la couleur n'est jamais la seule
  * information. Vert, jaune, orange, rouge, du faible au très élevé.
  */
-private fun levelColor(level: Int): Color = when (level) {
+internal fun levelColor(level: Int): Color = when (level) {
     0 -> Color(0xFF2E9E5B)
     1 -> Color(0xFFE0A800)
     2 -> Color(0xFFE8710A)

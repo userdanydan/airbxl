@@ -10,6 +10,7 @@ import com.dan.airbxl.data.TaxonSeries
 import com.dan.airbxl.logic.Advisor
 import com.dan.airbxl.logic.AllergyStrength
 import com.dan.airbxl.logic.Indoor
+import com.dan.airbxl.logic.PollenSource
 import com.dan.airbxl.logic.PollenTaxon
 import com.dan.airbxl.logic.PollenWashout
 import com.dan.airbxl.logic.PollenWashout.Hour
@@ -143,6 +144,38 @@ class PollenMeasuredTest {
         assertEquals(2, Advisor.measuredLevel(SciensanoTaxon.OAK, 150.0)) // arbre : élevé dès 100
         assertEquals(3, Advisor.measuredLevel(SciensanoTaxon.GRASS, 150.0)) // herbacée : très élevé dès 150
         assertEquals(null, Advisor.measuredLevel(SciensanoTaxon.CLADOSPORIUM, 9_000.0))
+    }
+
+    // ---------- Ce que l'écran affiche du pollen ----------
+
+    @Test
+    fun `sans espèce cochée - pas de statut pollen (l'écran invite à cocher ses allergies)`() {
+        assertEquals(null, Advisor.forHour(hour(copernicusBirch = 150.0), home, Settings()).pollen)
+    }
+
+    @Test
+    fun `comptage Sciensano d'hier - statut mesuré, avec son âge et la part rabattue par la pluie`() {
+        val m = measurements(birch = 150.0, lastDay = today - 1)
+        val age = Advisor.measuredAgeDays(m, birchAllergic.effectivePollenTaxa(), nowMs)
+        val status = Advisor.forHour(hour(), home, birchAllergic, Advisor.measuredPollen(m, nowMs), remaining = 0.6, measuredAgeDays = age).pollen!!
+        assertEquals(PollenSource.MEASURED, status.source)
+        assertEquals(1, status.measuredAgeDays)
+        assertEquals(0.6, status.remaining)
+        assertEquals(1, status.level) // 150 × 0,6 = 90 grains/m³ : modéré pour un arbre
+    }
+
+    @Test
+    fun `pas de comptage récent - statut prévision Copernicus, la pluie n'est pas annoncée deux fois`() {
+        val status = Advisor.forHour(hour(copernicusBirch = 30.0), home, birchAllergic, remaining = 0.6).pollen!!
+        assertEquals(PollenSource.FORECAST, status.source)
+        assertEquals(1.0, status.remaining)
+        assertEquals(1, status.level)
+    }
+
+    @Test
+    fun `ni comptage ni prévision - statut aucune donnée`() {
+        val noPollen = hour().copy(pollen = null)
+        assertEquals(PollenSource.NONE, Advisor.forHour(noPollen, home, birchAllergic).pollen!!.source)
     }
 
     @Test
