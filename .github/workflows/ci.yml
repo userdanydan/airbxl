@@ -67,7 +67,7 @@ jobs:
           cache-dependency-path: e2e/package-lock.json
       # Chromium (~150 Mo) gardé d'une CI à l'autre : retéléchargé seulement si la version de Playwright change.
       - name: Cache de Chromium
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
