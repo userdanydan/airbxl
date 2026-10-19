@@ -19,7 +19,10 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 21
+          # 25 = serveur (Dockerfile) ; 21 = core/shared/Android (toolchains Gradle)
+          java-version: |
+            25
+            21
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew :core:jvmTest :core:koverVerify :shared:testAndroidHostTest :shared:koverVerify :androidApp:assembleDebug
       - if: always()
@@ -39,7 +42,10 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 21
+          # 25 = serveur (Dockerfile) ; 21 = core/shared/Android (toolchains Gradle)
+          java-version: |
+            25
+            21
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew :server:test :server:koverVerify :server:bootJar
       - if: failure()
@@ -58,7 +64,10 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 21
+          # 25 = serveur (Dockerfile) ; 21 = core/shared/Android (toolchains Gradle)
+          java-version: |
+            25
+            21
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/setup-node@v7
         with:
